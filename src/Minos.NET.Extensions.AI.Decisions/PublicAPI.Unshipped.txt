@@ -9,7 +9,7 @@
 [MEAI001]static Minos.Extensions.AI.Decisions.DecisionClientAdapterExtensions.AsUpstreamDecisionClient(this Minos.IDecisionClient! client) -> Minos.Extensions.AI.Decisions.MinosDecisionClient!
 [MEAI001]Minos.Extensions.AI.Decisions.MinosDecisionClient
 [MEAI001]Minos.Extensions.AI.Decisions.MinosDecisionClient.Dispose() -> void
-[MEAI001]Minos.Extensions.AI.Decisions.MinosDecisionClient.GetResponseAsync(Microsoft.Extensions.AI.DecisionRequest! request, Microsoft.Extensions.AI.DecisionOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Microsoft.Extensions.AI.DecisionResponse!>!
+[MEAI001]Minos.Extensions.AI.Decisions.MinosDecisionClient.GetDecisionAsync(Microsoft.Extensions.AI.DecisionRequest! request, Microsoft.Extensions.AI.DecisionOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Microsoft.Extensions.AI.DecisionResponse!>!
 [MEAI001]Minos.Extensions.AI.Decisions.MinosDecisionClient.GetService(System.Type! serviceType, object? serviceKey = null) -> object?
 [MEAI001]Minos.Extensions.AI.Decisions.MinosDecisionClient.MinosDecisionClient(Minos.IDecisionClient! innerClient) -> void
 [MEAI001]Minos.Extensions.AI.Decisions.MinosDecisionException

@@ -57,17 +57,15 @@ internal sealed record ScriptedAnswer(QuestionKind Kind, double Probability, int
 
     public DecisionAnswer ToUpstream(DecisionQuestion question) => question switch
     {
-        BinaryDecisionQuestion => new BinaryDecisionAnswer(question.Id, Probability, DecisionPrecision.TwoDecimalPlaces),
+        BinaryDecisionQuestion => new BinaryDecisionAnswer(question.Id, Probability),
         ChoiceDecisionQuestion choice => new ChoiceDecisionAnswer(
             question.Id,
             choice.Candidates[Chosen].Id,
-            [.. choice.Candidates.Select((candidate, i) => new DecisionProbability(candidate.Id, Probabilities[i]))],
-            DecisionPrecision.TwoDecimalPlaces),
+            [.. choice.Candidates.Select((candidate, i) => new DecisionProbability(candidate.Id, Probabilities[i]))]),
         ScoreDecisionQuestion score => new ScoreDecisionAnswer(
             question.Id,
             Expected,
-            [.. score.Levels.Select((level, i) => new DecisionProbability(level.Id, Probabilities[i]))],
-            DecisionPrecision.TwoDecimalPlaces),
+            [.. score.Levels.Select((level, i) => new DecisionProbability(level.Id, Probabilities[i]))]),
         _ => throw new InvalidOperationException("Unknown question type."),
     };
 
@@ -98,7 +96,7 @@ internal sealed class ScriptedUpstreamClient(string providerName, string? model 
 
     public List<string[]> Calls { get; } = [];
 
-    public Task<UpstreamResponse> GetResponseAsync(UpstreamRequest request, DecisionOptions? options = null, CancellationToken cancellationToken = default)
+    public Task<UpstreamResponse> GetDecisionAsync(UpstreamRequest request, DecisionOptions? options = null, CancellationToken cancellationToken = default)
     {
         Calls.Add([.. request.Questions.Select(q => q.Id)]);
         if (Failure is { } failure)
@@ -107,7 +105,7 @@ internal sealed class ScriptedUpstreamClient(string providerName, string? model 
         }
 
         var answers = request.Questions.Select(q => AnswerFor(q).ToUpstream(q)).ToArray();
-        return Task.FromResult(new UpstreamResponse(request, answers, new DecisionProvenance(providerName, modelId: model), usage));
+        return Task.FromResult(new UpstreamResponse(answers) { ModelId = model, Usage = usage });
     }
 
     public object? GetService(Type serviceType, object? serviceKey = null)

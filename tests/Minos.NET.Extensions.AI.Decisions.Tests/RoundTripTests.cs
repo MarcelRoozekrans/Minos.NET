@@ -12,8 +12,7 @@ namespace Minos.Extensions.AI.Decisions.Tests;
 /// Each answer carries values the assumptions would not give back: a confidence that is not the chosen probability, a
 /// Choice whose chosen option is not the most probable, and a probability source other than <c>Model</c>. The Score
 /// distributions are rounded to two places, as a Minos provider reports them, and their expected levels are off the
-/// rounded distribution by up to the 0.005 the declared <see cref="Microsoft.Extensions.AI.DecisionPrecision.TwoDecimalPlaces"/>
-/// allows, such as 2.97 for 0, 0, 0.02, 0.98, so the upstream answer constructors accept them and nothing is repaired.
+/// rounded distribution, such as 2.97 for 0, 0, 0.02, 0.98; upstream accepts them and nothing is repaired.
 /// </remarks>
 public sealed class RoundTripTests
 {
@@ -65,7 +64,7 @@ public sealed class RoundTripTests
     }
 
     [Fact]
-    public async Task ADistributionOffByMoreThanTheRounding_IsNotRepaired()
+    public async Task ADistributionThatDoesNotSumToOne_ComesBackAsReported()
     {
         var definition = new QuestionSetDefinition(Effort);
         var minos = new ScriptedMinosClient("fake-minos")
@@ -76,7 +75,24 @@ public sealed class RoundTripTests
 
         var result = await client.EvaluateAsync(new MinosRequest(definition, "ticket text"));
 
-        // 0.1 and 0.8 sum to 0.9, outside two places of rounding: upstream refuses it, and it comes back as InvalidResponse.
+        // 0.1 and 0.8 sum to 0.9. Upstream checks each probability, not the sum, so nothing is refused or repaired.
+        Assert.True(result.IsSuccess);
+        Assert.Equal([0.1, 0.8], result.Value.Answers[0].Probabilities.ToArray());
+    }
+
+    [Fact]
+    public async Task AScoreUpstreamRefuses_ComesBackAsAnInvalidResponse()
+    {
+        var definition = new QuestionSetDefinition(Effort);
+        var minos = new ScriptedMinosClient("fake-minos")
+        {
+            Respond = request => new MinosResponse(request.Definition, [QuestionAnswer.Score(1, -0.5, 0.9, [0.1, 0.9])]),
+        };
+        using var client = minos.AsUpstreamDecisionClient().AsMinosDecisionClient();
+
+        var result = await client.EvaluateAsync(new MinosRequest(definition, "ticket text"));
+
+        // A negative score is refused by upstream's answer constructor, and it comes back as InvalidResponse.
         Assert.True(result.IsFailure);
         Assert.Equal(DecisionErrorKind.InvalidResponse, result.Error.Kind);
     }

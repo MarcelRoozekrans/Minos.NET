@@ -7,21 +7,25 @@ description: How Minos relates to the experimental decision abstractions propose
 
 # Microsoft.Extensions.AI decisions
 
-Microsoft.Extensions.AI has a proposal for decision abstractions: an `IDecisionClient` that answers binary, choice and
-score questions with probabilities. It is tracked in
-[dotnet/extensions issue 7764](https://github.com/dotnet/extensions/issues/7764), and the code is in
-[pull request 7795](https://github.com/dotnet/extensions/pull/7795). Minos has its own `IDecisionClient` with the same
-three question kinds. These pages compare the two.
+Microsoft.Extensions.AI has decision abstractions: an `IDecisionClient` that answers binary, choice and score questions
+with probabilities. They were proposed in
+[dotnet/extensions issue 7764](https://github.com/dotnet/extensions/issues/7764) and merged into the `main` branch of
+`dotnet/extensions` in December 2026: the abstractions in
+[pull request 7795](https://github.com/dotnet/extensions/pull/7795), typed definitions in
+[7796](https://github.com/dotnet/extensions/pull/7796), dependency injection and middleware in
+[7999](https://github.com/dotnet/extensions/pull/7999), and an OpenAI adapter in
+[7957](https://github.com/dotnet/extensions/pull/7957). Minos has its own `IDecisionClient` with the same three
+question kinds. These pages compare the two.
 
 ## Status of the upstream API
 
-The upstream API is experimental and unreleased. Its types carry the `MEAI001` experimental diagnostic, and no NuGet
-package contains them yet. It can change shape before it ships, or not ship at all.
+The upstream API is experimental. It is merged but not yet in a released NuGet package, and its types carry the
+`MEAI001` experimental diagnostic, so it can still change before it ships.
 
 So Minos compares against one commit. The file
 [`tools/upstream/decisions-pin.json`](https://github.com/MarcelRoozekrans/Minos.NET/blob/main/tools/upstream/decisions-pin.json)
-names the repository, `dotnet/extensions`, and the commit `02e54f023bdf3c8c2729353b110c22f5f8593957`, with the date it
-was checked. The script `tools/upstream/build-decisions.sh` clones that commit and builds
+names the repository, `dotnet/extensions`, and the commit `8cd9df35b8582c9d61a58ef52dd6abc7f8a7b78e` on its `main`
+branch, with the date it was checked. The script `tools/upstream/build-decisions.sh` clones that commit and builds
 `Microsoft.Extensions.AI.Abstractions` from it. A test in the docs test project loads that build and fails when the
 mapping page names an upstream type or member it does not have. Moving to a newer commit is a deliberate change to the pin
 file, and the mapping is checked again when it moves.

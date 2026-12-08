@@ -1,18 +1,15 @@
 using System.Diagnostics.CodeAnalysis;
-using Microsoft.Extensions.AI;
 
 namespace Minos.Extensions.AI.Decisions;
 
 /// <summary>
-/// The Minos <see cref="DecisionError"/> behind an exception that <see cref="MinosDecisionClient"/> throws. The adapter
-/// throws an upstream <see cref="DecisionClientException"/>, or a <see cref="DecisionProtocolException"/> for
-/// <see cref="DecisionErrorKind.InvalidResponse"/>, and sets this exception as its inner exception, so an upstream
-/// caller can still read the error's kind, status code, retry delay and request id.
+/// The exception <see cref="MinosDecisionClient"/> throws for a Minos <see cref="DecisionError"/>, so an upstream caller
+/// can read the error's kind, status code, retry delay and request id. <see cref="UpstreamDecisionClient"/> turns it back
+/// into the same error, so a Minos client wrapped both ways keeps its errors.
 /// </summary>
 /// <remarks>
-/// Upstream's <see cref="DecisionClientException"/> is sealed, so no Minos type derives from it; the error travels
-/// inside it instead. The message is the error's message, and the inner exception is the error's own
-/// <see cref="DecisionError.Exception"/>.
+/// Upstream defines no decision exception type: a provider's exceptions propagate as they are. The message is the
+/// error's message, and the inner exception is the error's own <see cref="DecisionError.Exception"/>.
 /// </remarks>
 [Experimental("MEAI001")]
 public sealed class MinosDecisionException : Exception

@@ -13,9 +13,9 @@ namespace Minos.Extensions.AI.Decisions.Tests;
 /// </summary>
 /// <remarks>
 /// An upstream answer carries no confidence, so the Minos fakes give the confidence <see cref="UpstreamDecisionClient"/>
-/// assumes for it, the probability of the chosen option, as <see cref="ScriptedAnswer"/> describes. A transient upstream
-/// <see cref="DecisionClientException"/> is the failure that <see cref="UpstreamDecisionClient"/> reports as
-/// <see cref="DecisionErrorKind.Server"/>, so the Minos fake fails with that kind.
+/// assumes for it, the probability of the chosen option, as <see cref="ScriptedAnswer"/> describes. An upstream
+/// <see cref="HttpRequestException"/> with status 503 is the failure that <see cref="UpstreamDecisionClient"/> reports as
+/// <see cref="DecisionErrorKind.Overloaded"/>, so the Minos fake fails with that kind and status.
 /// </remarks>
 public sealed class PipelineTests
 {
@@ -58,7 +58,7 @@ public sealed class PipelineTests
         AssertSame(minos, upstream);
         var path = upstream.Response.Path!;
         Assert.Equal(
-            [("primary", CallStatus.Failed, (DecisionErrorKind?)DecisionErrorKind.Server), ("backup", CallStatus.Answered, null)],
+            [("primary", CallStatus.Failed, (DecisionErrorKind?)DecisionErrorKind.Overloaded), ("backup", CallStatus.Answered, null)],
             path.Calls.Select(c => (c.ClientName, c.Status, c.ErrorKind)));
         Assert.All(path.Routes, route => Assert.Equal(("backup", RouteReason.FellBack), (route.AnsweredBy, route.Reason)));
         Assert.Equal(AllKeys, path.Routes.Select(r => r.Key));
@@ -189,7 +189,7 @@ public sealed class PipelineTests
             var fake = new ScriptedUpstreamClient("fake-upstream", Model, new UsageDetails { InputTokenCount = 10, OutputTokenCount = 4 });
             if (answers is null)
             {
-                fake.Failure = new DecisionClientException("The provider is overloaded.", isTransient: true);
+                fake.Failure = new HttpRequestException("The provider is overloaded.", null, System.Net.HttpStatusCode.ServiceUnavailable);
             }
             else
             {
@@ -207,7 +207,7 @@ public sealed class PipelineTests
             var fake = new ScriptedMinosClient("fake-minos", Model, new DecisionUsage { InputTokens = 10, OutputTokens = 4 });
             if (answers is null)
             {
-                fake.Error = new DecisionError(DecisionErrorKind.Server, "The provider is overloaded.");
+                fake.Error = new DecisionError(DecisionErrorKind.Overloaded, "The provider is overloaded.") { StatusCode = 503 };
             }
             else
             {

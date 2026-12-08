@@ -20,26 +20,24 @@ namespace Minos.Extensions.AI.Decisions;
 /// <remarks>
 /// <para>
 /// A request is converted as the page says: a new <see cref="QuestionSetDefinition"/> from the upstream questions on each
-/// call, a JSON string state as text and an object or array as JSON, and <see cref="DecisionOptions.ModelId"/> as the
-/// model, with retry attempt 0, no images and no deadline. The options' other properties are ignored. A number,
-/// <c>true</c>, <c>false</c> or <c>null</c> state, which Minos cannot hold, faults the returned task with a
-/// <see cref="DecisionClientException"/> that is not transient, before the Minos client is called. Only a
-/// <see langword="null"/> request throws synchronously, an <see cref="ArgumentNullException"/>; every other failure faults
-/// the returned task.
+/// call, a JSON string state as text and an object or array as JSON, the contents as images, and
+/// <see cref="DecisionOptions.ModelId"/> as the model, with retry attempt 0 and no deadline. The options' other
+/// properties are ignored. A request Minos cannot hold faults the returned task with a <see cref="MinosDecisionException"/>
+/// before the Minos client is called: <see cref="DecisionErrorKind.Validation"/> for no state or a number, <c>true</c>,
+/// <c>false</c> or <c>null</c> state, and <see cref="DecisionErrorKind.Unsupported"/> for non-text instructions or
+/// descriptions and for contents that are not inline images. Only a <see langword="null"/> request throws synchronously,
+/// an <see cref="ArgumentNullException"/>; every other failure faults the returned task.
 /// </para>
 /// <para>
-/// Every answer declares <see cref="DecisionPrecision.TwoDecimalPlaces"/> and carries the <c>minos.</c> answer keys. The
-/// response has the request it was given, provenance from the Minos client metadata with the response's model and id and
-/// <see cref="DecisionPrecision.TwoDecimalPlaces"/>, the token counts widened with their sum as the total when both are
-/// known, and the Minos response as its raw representation. Its additional properties hold only <c>minos.</c> keys:
-/// <c>minos.upstreamProvider</c> as a <see cref="string"/>, <c>minos.cost</c> as a <see cref="double"/> and
-/// <c>minos.path</c> as a <see cref="JsonElement"/>, each only when the Minos response has it, and <c>minos.isCached</c>
-/// as a <see cref="bool"/> always. A Minos response whose usage cost is negative or not a finite number is refused, as
-/// answers upstream refuses are, so nothing invalid reaches the additional properties: the adapter throws a
-/// <see cref="DecisionProtocolException"/> that names the cost but not its value, whose inner
-/// <see cref="MinosDecisionException"/> carries an <see cref="DecisionErrorKind.InvalidResponse"/> error with the same
-/// message. Every value has a
-/// JSON contract in <see cref="AIJsonUtilities.DefaultOptions"/>, so the response serializes without reflection.
+/// Every answer carries the <c>minos.</c> answer keys. The response has the response's model, the token counts widened
+/// with their sum as the total when both are known, and the Minos response as its raw representation. Its additional
+/// properties hold only <c>minos.</c> keys: <c>minos.responseId</c> and <c>minos.upstreamProvider</c> as a
+/// <see cref="string"/>, <c>minos.cost</c> as a <see cref="double"/> and <c>minos.path</c> as a
+/// <see cref="JsonElement"/>, each only when the Minos response has it, and <c>minos.isCached</c> as a <see cref="bool"/>
+/// always. A Minos response whose usage cost is negative or not a finite number is refused, so nothing invalid reaches
+/// the additional properties: the adapter throws a <see cref="MinosDecisionException"/> with an
+/// <see cref="DecisionErrorKind.InvalidResponse"/> error that names the cost but not its value. Every value has a JSON
+/// contract in <see cref="AIJsonUtilities.DefaultOptions"/>, so the response serializes without reflection.
 /// </para>
 /// <para>
 /// The path is a JSON object with camelCase names and no null members:
@@ -54,14 +52,15 @@ namespace Minos.Extensions.AI.Decisions;
 /// sets its own.
 /// </para>
 /// <para>
-/// A Minos <see cref="DecisionError"/> throws a <see cref="DecisionClientException"/> with the error's message, transient
-/// when <see cref="DecisionRetryOptions.IsTransient"/> says so; for <see cref="DecisionErrorKind.InvalidResponse"/> it
-/// throws a <see cref="DecisionProtocolException"/> instead. Either way the inner exception is a
-/// <see cref="MinosDecisionException"/> that carries the error. Answers upstream refuses, such as a distribution that does
-/// not sum to 1 within the declared rounding, are never repaired: the adapter throws a new
-/// <see cref="DecisionProtocolException"/> with upstream's message, whose inner <see cref="MinosDecisionException"/> carries
-/// an <see cref="DecisionErrorKind.InvalidResponse"/> error with that message and the refused answer's exception. An
-/// <see cref="OperationCanceledException"/> passes through unchanged. No message the adapter writes carries the state.
+/// A Minos <see cref="DecisionErrorKind.Refused"/> error is not thrown: it returns a response with one
+/// <see cref="UnansweredDecisionAnswer"/> per question, as upstream reports refusals, with the error as the raw
+/// representation. Every other Minos <see cref="DecisionError"/> throws a <see cref="MinosDecisionException"/> that
+/// carries it, so a caller reads the kind, status code, retry delay and request id there, and
+/// <see cref="DecisionRetryOptions.IsTransient"/> says whether it is worth retrying. Upstream has no exception type of its
+/// own; a provider's exception propagates as it is. Answers upstream refuses, such as a probability outside 0 to 1, are
+/// never repaired: they throw a <see cref="MinosDecisionException"/> with an
+/// <see cref="DecisionErrorKind.InvalidResponse"/> error. An <see cref="OperationCanceledException"/> passes through
+/// unchanged. No message the adapter writes carries the state.
 /// </para>
 /// <para>
 /// The client owns the Minos client and disposes it, as a Minos <see cref="DelegatingDecisionClient"/> does its inner
@@ -107,7 +106,7 @@ public sealed class MinosDecisionClient : UpstreamClient
     }
 
     /// <inheritdoc />
-    public Task<UpstreamResponse> GetResponseAsync(UpstreamRequest request, DecisionOptions? options = null, CancellationToken cancellationToken = default)
+    public Task<UpstreamResponse> GetDecisionAsync(UpstreamRequest request, DecisionOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         return SendAsync(request, options, cancellationToken);
@@ -174,14 +173,14 @@ public sealed class MinosDecisionClient : UpstreamClient
         return list;
     }
 
-    // The error's message only, so no state; the error itself rides on the inner exception.
-    private static Exception ToException(DecisionError error) => error.Kind == DecisionErrorKind.InvalidResponse
-        ? new DecisionProtocolException(error.Message, new MinosDecisionException(error))
-        : new DecisionClientException(error.Message, DecisionRetryOptions.IsTransient(error), new MinosDecisionException(error));
-
-    private static Dictionary<string, object?> PropertiesOf(MinosResponse response)
+    private static AdditionalPropertiesDictionary PropertiesOf(MinosResponse response)
     {
-        var properties = new Dictionary<string, object?>(4, StringComparer.Ordinal);
+        var properties = new AdditionalPropertiesDictionary();
+        if (response.Id is { } id)
+        {
+            properties[MinosPropertyKeys.ResponseId] = id;
+        }
+
         if (response.UpstreamProvider is { } upstreamProvider)
         {
             properties[MinosPropertyKeys.UpstreamProvider] = upstreamProvider;
@@ -299,33 +298,36 @@ public sealed class MinosDecisionClient : UpstreamClient
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
 
-        // The non-transient DecisionClientException for a state Minos cannot hold, before anything is sent.
+        // A MinosDecisionException for a request Minos cannot hold, before anything is sent.
         var minosRequest = DecisionMapper.ToMinos(request, options);
         var result = await _innerClient.EvaluateAsync(minosRequest, cancellationToken).ConfigureAwait(false);
         if (result.IsFailure)
         {
-            throw ToException(result.Error);
+            if (result.Error.Kind == DecisionErrorKind.Refused)
+            {
+                return new UpstreamResponse(DecisionMapper.ToUnansweredAnswers(result.Error, request.Questions))
+                {
+                    RawRepresentation = result.Error,
+                };
+            }
+
+            throw new MinosDecisionException(result.Error);
         }
 
         var response = result.Value;
         if (response.Usage?.Cost is { } cost && (cost < 0 || !double.IsFinite(cost)))
         {
-            throw new DecisionProtocolException(
-                InvalidCostMessage, new MinosDecisionException(new DecisionError(DecisionErrorKind.InvalidResponse, InvalidCostMessage)));
+            throw new MinosDecisionException(new DecisionError(DecisionErrorKind.InvalidResponse, InvalidCostMessage));
         }
 
-        try
+        // Throws MinosDecisionException for answers upstream refuses; they are not repaired.
+        var answers = DecisionMapper.ToUpstreamAnswers(response, request.Questions);
+        return new UpstreamResponse(answers)
         {
-            var answers = DecisionMapper.ToUpstreamAnswers(response, request.Questions);
-            var provenance = new DecisionProvenance(
-                _minosMetadata?.ProviderName, _minosMetadata?.Endpoint, response.Model, response.Id, DecisionPrecision.TwoDecimalPlaces);
-            return new UpstreamResponse(request, answers, provenance, UsageOf(response.Usage), response, PropertiesOf(response));
-        }
-        catch (DecisionProtocolException exception)
-        {
-            // Upstream refused the Minos answers; they are not repaired. Upstream's message names no value.
-            var error = new DecisionError(DecisionErrorKind.InvalidResponse, exception.Message) { Exception = exception };
-            throw new DecisionProtocolException(exception.Message, new MinosDecisionException(error));
-        }
+            ModelId = response.Model,
+            Usage = UsageOf(response.Usage),
+            RawRepresentation = response,
+            AdditionalProperties = PropertiesOf(response),
+        };
     }
 }

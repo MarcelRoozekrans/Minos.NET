@@ -2,8 +2,9 @@
 
 Minos.NET maps its decision model onto the experimental decision abstractions
 in `dotnet/extensions` (`IDecisionClient` and related types in
-`Microsoft.Extensions.AI.Abstractions`). Those types are not yet in a released
-NuGet package, so this folder pins the upstream commit that holds them.
+`Microsoft.Extensions.AI.Abstractions`). They are merged into the `main` branch
+but not yet in a released NuGet package, so this folder pins the upstream commit
+that holds them.
 
 ## The pin
 
@@ -49,9 +50,9 @@ build out of deterministic CI mode. Neither was needed locally.
 4. Re-run the mapping tests, then update the docs mapping for any renamed or
    changed type.
 
-The pinned commit may be a PR head, which can disappear upstream if the branch
-is force-pushed or deleted; the fetch then fails. Prefer a merged or tagged
-commit as soon as one exists.
+The pin is a commit on upstream `main` that holds all four merged decision
+PRs (7795, 7796, 7999 and 7957). A commit on `main` stays fetchable, unlike a
+PR head, which disappears when its branch is force-pushed or deleted.
 
 ## Finding a released package
 

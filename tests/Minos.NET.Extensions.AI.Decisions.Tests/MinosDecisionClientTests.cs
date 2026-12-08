@@ -26,11 +26,13 @@ public sealed class MinosDecisionClientTests
     private static readonly DecisionQuestion[] Questions =
     [
         new BinaryDecisionQuestion("urgent", "Is it urgent?"),
-        new ChoiceDecisionQuestion("team", "Which team?", [new("billing", "Payments"), new("tech", "Bugs")]),
-        new ScoreDecisionQuestion("priority", "How soon?", [new("later", "Later"), new("today", "Today")]),
+        new ChoiceDecisionQuestion("team", [new("billing", "Payments"), new("tech", "Bugs")], "Which team?"),
+        new ScoreDecisionQuestion("priority", [new("later", "Later"), new("today", "Today")], "How soon?"),
     ];
 
-    private static UpstreamRequest Request(string state = "ticket text") => new(Text(state), Questions);
+    private static UpstreamRequest Request(string state = "ticket text") => Request(Text(state), Questions);
+
+    private static UpstreamRequest Request(JsonElement? state, DecisionQuestion[] questions) => new(questions) { State = state };
 
     private static JsonElement Text(string text) => JsonSerializer.SerializeToElement(text);
 
@@ -55,8 +57,8 @@ public sealed class MinosDecisionClientTests
         using var minos = new FakeMinosClient();
         using var client = new MinosDecisionClient(minos);
 
-        await client.GetResponseAsync(Request(), new DecisionOptions { ModelId = "model-a" });
-        await client.GetResponseAsync(Request());
+        await client.GetDecisionAsync(Request(), new DecisionOptions { ModelId = "model-a" });
+        await client.GetDecisionAsync(Request());
 
         Assert.Equal(2, minos.Requests.Count);
         var first = minos.Requests[0].Request;
@@ -80,8 +82,8 @@ public sealed class MinosDecisionClientTests
         using var client = new MinosDecisionClient(minos);
         var json = Json("""{"id":7,"tags":["a"]}""");
 
-        await client.GetResponseAsync(Request("ticket text"));
-        await client.GetResponseAsync(new UpstreamRequest(json, Questions));
+        await client.GetDecisionAsync(Request("ticket text"));
+        await client.GetDecisionAsync(Request(json, Questions));
 
         Assert.True(minos.Requests[0].Request.State.TryGetString(out var text));
         Assert.Equal("ticket text", text);
@@ -94,18 +96,45 @@ public sealed class MinosDecisionClientTests
     [InlineData("true")]
     [InlineData("false")]
     [InlineData("null")]
-    public async Task ANumberBooleanOrNullState_FaultsTheTaskWithANonTransientClientException_WithoutCallingMinos(string state)
+    public async Task ANumberBooleanOrNullState_FaultsTheTaskWithAValidationError_WithoutCallingMinos(string state)
     {
         using var minos = new FakeMinosClient();
         using var client = new MinosDecisionClient(minos);
 
         // The call returns a task rather than throwing; the task carries the exception.
-        var task = client.GetResponseAsync(new UpstreamRequest(Json(state), Questions));
-        var exception = await Assert.ThrowsAsync<DecisionClientException>(() => task);
+        var task = client.GetDecisionAsync(Request(Json(state), Questions));
+        var exception = await Assert.ThrowsAsync<MinosDecisionException>(() => task);
 
-        Assert.False(exception.IsTransient);
+        Assert.Equal(DecisionErrorKind.Validation, exception.Error?.Kind);
         Assert.DoesNotContain(state, exception.Message, StringComparison.Ordinal);
         Assert.Empty(minos.Requests);
+    }
+
+    [Fact]
+    public async Task NoState_FaultsTheTaskWithAValidationError_WithoutCallingMinos()
+    {
+        using var minos = new FakeMinosClient();
+        using var client = new MinosDecisionClient(minos);
+
+        var exception = await Assert.ThrowsAsync<MinosDecisionException>(() => client.GetDecisionAsync(Request(null, Questions)));
+
+        Assert.Equal(DecisionErrorKind.Validation, exception.Error?.Kind);
+        Assert.Empty(minos.Requests);
+    }
+
+    [Fact]
+    public async Task ImageContents_AreSentAsMinosImages()
+    {
+        using var minos = new FakeMinosClient();
+        using var client = new MinosDecisionClient(minos);
+        var request = Request();
+        request.Contents = [new DataContent(new byte[] { 1, 2 }, "image/png")];
+
+        await client.GetDecisionAsync(request);
+
+        var image = Assert.Single(Assert.Single(minos.Requests).Request.Images);
+        Assert.Equal("image/png", image.MediaType);
+        Assert.Equal(new byte[] { 1, 2 }, image.Data.ToArray());
     }
 
     [Fact]
@@ -115,12 +144,12 @@ public sealed class MinosDecisionClientTests
         using var client = new MinosDecisionClient(minos);
         using var cts = new CancellationTokenSource();
 
-        await client.GetResponseAsync(Request(), cancellationToken: cts.Token);
+        await client.GetDecisionAsync(Request(), cancellationToken: cts.Token);
         Assert.Equal(cts.Token, Assert.Single(minos.Requests).Token);
 
         minos.Throw = new OperationCanceledException(cts.Token);
         await cts.CancelAsync();
-        var thrown = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.GetResponseAsync(Request(), cancellationToken: cts.Token));
+        var thrown = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.GetDecisionAsync(Request(), cancellationToken: cts.Token));
         Assert.Same(minos.Throw, thrown);
     }
 
@@ -130,22 +159,20 @@ public sealed class MinosDecisionClientTests
         using var client = new MinosDecisionClient(new FakeMinosClient());
 
         // Thrown by the call itself, before a task exists, as the Minos clients do for a null argument.
-        Assert.Throws<ArgumentNullException>(() => { _ = client.GetResponseAsync(null!); });
+        Assert.Throws<ArgumentNullException>(() => { _ = client.GetDecisionAsync(null!); });
     }
 
     // ---- Answers and the response ----
 
     [Fact]
-    public async Task TheAnswers_DeclareTwoDecimalPlaces_AndUseTheUpstreamIds()
+    public async Task TheAnswers_UseTheUpstreamIds()
     {
         using var minos = new FakeMinosClient();
         using var client = new MinosDecisionClient(minos);
-        var request = Request();
 
-        var response = await client.GetResponseAsync(request);
+        var response = await client.GetDecisionAsync(Request());
 
-        Assert.Same(request, response.Request);
-        Assert.All(response.Answers, a => Assert.Equal(DecisionPrecision.TwoDecimalPlaces, a.Precision));
+        Assert.Equal(["urgent", "team", "priority"], response.Answers.Select(a => a.QuestionId));
         Assert.Equal(0.8, Assert.IsType<BinaryDecisionAnswer>(response.Answers[0]).TrueProbability);
         Assert.Equal("tech", Assert.IsType<ChoiceDecisionAnswer>(response.Answers[1]).SelectedCandidateId);
         var score = Assert.IsType<ScoreDecisionAnswer>(response.Answers[2]);
@@ -155,7 +182,7 @@ public sealed class MinosDecisionClientTests
     }
 
     [Fact]
-    public async Task TheResponse_CarriesProvenanceUsageAndTheMinosResponse()
+    public async Task TheResponse_CarriesTheModelIdUsageAndTheMinosResponse()
     {
         using var minos = new FakeMinosClient
         {
@@ -166,15 +193,10 @@ public sealed class MinosDecisionClientTests
         };
         using var client = new MinosDecisionClient(minos);
 
-        var response = await client.GetResponseAsync(Request());
+        var response = await client.GetDecisionAsync(Request());
 
-        var provenance = response.Provenance;
-        Assert.NotNull(provenance);
-        Assert.Equal("fake", provenance.ProviderName);
-        Assert.Equal(new Uri("https://fake.example/"), provenance.ProviderUri);
-        Assert.Equal("model-b", provenance.ModelId);
-        Assert.Equal("resp-1", provenance.ResponseId);
-        Assert.Equal(DecisionPrecision.TwoDecimalPlaces, provenance.Precision);
+        Assert.Equal("model-b", response.ModelId);
+        Assert.Equal("resp-1", response.AdditionalProperties?[MinosPropertyKeys.ResponseId]);
         Assert.Equal(10, response.Usage?.InputTokenCount);
         Assert.Equal(4, response.Usage?.OutputTokenCount);
         Assert.Equal(14, response.Usage?.TotalTokenCount);
@@ -190,13 +212,13 @@ public sealed class MinosDecisionClientTests
         };
         using var client = new MinosDecisionClient(minos);
 
-        var response = await client.GetResponseAsync(Request());
+        var response = await client.GetDecisionAsync(Request());
         Assert.Equal(10, response.Usage?.InputTokenCount);
         Assert.Null(response.Usage?.OutputTokenCount);
         Assert.Null(response.Usage?.TotalTokenCount);
 
         minos.Respond = (_, definition) => new MinosResponse(definition, GoodAnswers());
-        Assert.Null((await client.GetResponseAsync(Request())).Usage);
+        Assert.Null((await client.GetDecisionAsync(Request())).Usage);
     }
 
     [Fact]
@@ -213,7 +235,7 @@ public sealed class MinosDecisionClientTests
         };
         using var client = new MinosDecisionClient(minos);
 
-        var properties = (await client.GetResponseAsync(Request())).AdditionalProperties;
+        var properties = (await client.GetDecisionAsync(Request())).AdditionalProperties;
 
         Assert.NotNull(properties);
         Assert.Equal("host-a", Assert.IsType<string>(properties[MinosPropertyKeys.UpstreamProvider]));
@@ -232,7 +254,7 @@ public sealed class MinosDecisionClientTests
         };
         using var client = new MinosDecisionClient(minos);
 
-        var path = Assert.IsType<JsonElement>((await client.GetResponseAsync(Request()))!.AdditionalProperties![MinosPropertyKeys.Path]);
+        var path = Assert.IsType<JsonElement>((await client.GetDecisionAsync(Request()))!.AdditionalProperties![MinosPropertyKeys.Path]);
 
         Assert.Equal(ExpectedPathJson, path.GetRawText());
     }
@@ -250,7 +272,7 @@ public sealed class MinosDecisionClientTests
             },
         };
         using var client = new MinosDecisionClient(minos);
-        var response = await client.GetResponseAsync(Request());
+        var response = await client.GetDecisionAsync(Request());
 
         // The default options without the reflection fallback they add when reflection is enabled, as under AOT.
         var sourceGenerated = AIJsonUtilities.DefaultOptions.TypeInfoResolverChain.OfType<JsonSerializerContext>().Single();
@@ -285,7 +307,7 @@ public sealed class MinosDecisionClientTests
         };
         using var client = new MinosDecisionClient(minos);
 
-        var path = Assert.IsType<JsonElement>((await client.GetResponseAsync(Request())).AdditionalProperties![MinosPropertyKeys.Path]);
+        var path = Assert.IsType<JsonElement>((await client.GetDecisionAsync(Request())).AdditionalProperties![MinosPropertyKeys.Path]);
 
         Assert.Equal(["NaN", "Infinity", "-Infinity"], path.GetProperty("calls").EnumerateArray().Select(c => c.GetProperty("cost").GetString()));
     }
@@ -304,12 +326,12 @@ public sealed class MinosDecisionClientTests
         };
         using var client = new MinosDecisionClient(minos);
 
-        var exception = await Assert.ThrowsAsync<DecisionProtocolException>(() => client.GetResponseAsync(Request(Secret)));
+        var exception = await Assert.ThrowsAsync<MinosDecisionException>(() => client.GetDecisionAsync(Request(Secret)));
 
         Assert.Contains("cost", exception.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(cost.ToString(System.Globalization.CultureInfo.InvariantCulture), exception.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(Secret, exception.Message, StringComparison.Ordinal);
-        var error = Assert.IsType<MinosDecisionException>(exception.InnerException).Error;
+        var error = exception.Error;
         Assert.NotNull(error);
         Assert.Equal(DecisionErrorKind.InvalidResponse, error.Kind);
         Assert.Equal(exception.Message, error.Message);
@@ -325,7 +347,7 @@ public sealed class MinosDecisionClientTests
             Respond = (_, definition) => new MinosResponse(definition, GoodAnswers(), usage: new DecisionUsage { Cost = cost }),
         };
         using var upstream = new MinosDecisionClient(minos);
-        Assert.Equal(cost, Assert.IsType<double>((await upstream.GetResponseAsync(Request())).AdditionalProperties![MinosPropertyKeys.Cost]));
+        Assert.Equal(cost, Assert.IsType<double>((await upstream.GetDecisionAsync(Request())).AdditionalProperties![MinosPropertyKeys.Cost]));
 
         using var back = upstream.AsMinosDecisionClient();
         var result = await back.EvaluateAsync(new MinosRequest(
@@ -360,7 +382,7 @@ public sealed class MinosDecisionClientTests
         using var minos = new FakeMinosClient();
         using var client = new MinosDecisionClient(minos);
 
-        var properties = (await client.GetResponseAsync(Request())).AdditionalProperties;
+        var properties = (await client.GetDecisionAsync(Request())).AdditionalProperties;
 
         Assert.NotNull(properties);
         Assert.False(Assert.IsType<bool>(Assert.Single(properties, p => string.Equals(p.Key, MinosPropertyKeys.IsCached, StringComparison.Ordinal)).Value));
@@ -412,75 +434,98 @@ public sealed class MinosDecisionClientTests
     [InlineData(DecisionErrorKind.Http, 400, false)]
     [InlineData(DecisionErrorKind.Unauthorized, 401, false)]
     [InlineData(DecisionErrorKind.Validation, 422, false)]
-    [InlineData(DecisionErrorKind.Refused, null, false)]
     [InlineData(DecisionErrorKind.Unsupported, null, false)]
     [InlineData(DecisionErrorKind.InvalidQuestions, null, false)]
+    [InlineData(DecisionErrorKind.InvalidResponse, 200, false)]
     [InlineData(DecisionErrorKind.Disposed, null, false)]
-    public async Task ADecisionError_ThrowsAClientException_TransientAsMinosClassifiesIt(DecisionErrorKind kind, int? status, bool transient)
+    public async Task ADecisionError_ThrowsAMinosDecisionException_CarryingTheError(DecisionErrorKind kind, int? status, bool transient)
     {
         var cause = new InvalidOperationException("cause");
         var error = new DecisionError(kind, "The provider failed.") { StatusCode = status, RequestId = "req-1", Exception = cause };
         using var minos = new FakeMinosClient { Error = error };
         using var client = new MinosDecisionClient(minos);
 
-        var exception = await Assert.ThrowsAsync<DecisionClientException>(() => client.GetResponseAsync(Request(Secret)));
+        var exception = await Assert.ThrowsAsync<MinosDecisionException>(() => client.GetDecisionAsync(Request(Secret)));
 
+        Assert.Same(error, exception.Error);
         Assert.Equal("The provider failed.", exception.Message);
-        Assert.Equal(transient, exception.IsTransient);
-        Assert.Equal(DecisionRetryOptions.IsTransient(error), exception.IsTransient);
-        var inner = Assert.IsType<MinosDecisionException>(exception.InnerException);
-        Assert.Same(error, inner.Error);
-        Assert.Equal(error.Message, inner.Message);
-        Assert.Same(cause, inner.InnerException);
+        Assert.Same(cause, exception.InnerException);
+        Assert.Equal(transient, DecisionRetryOptions.IsTransient(exception.Error!));
         Assert.DoesNotContain(Secret, exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task AnInvalidResponseError_ThrowsAProtocolException_WithTheErrorInside()
+    public async Task ARefusal_ReturnsUnansweredAnswers_InsteadOfThrowing()
     {
-        var error = new DecisionError(DecisionErrorKind.InvalidResponse, "The provider's reply broke the protocol.") { StatusCode = 200, RequestId = "req-2" };
+        var error = new DecisionError(
+            DecisionErrorKind.Refused, "The model refused to answer: team.", [new QuestionFailure("refusal", "team", "The model refused to answer 'team'.")]);
         using var minos = new FakeMinosClient { Error = error };
         using var client = new MinosDecisionClient(minos);
 
-        var exception = await Assert.ThrowsAsync<DecisionProtocolException>(() => client.GetResponseAsync(Request(Secret)));
+        var response = await client.GetDecisionAsync(Request());
 
-        Assert.Equal(error.Message, exception.Message);
-        var inner = Assert.IsType<MinosDecisionException>(exception.InnerException);
-        Assert.Same(error, inner.Error);
-        Assert.Equal(200, inner.Error?.StatusCode);
-        Assert.Equal("req-2", inner.Error?.RequestId);
-        Assert.Null(inner.InnerException);
+        Assert.Equal(
+            [("urgent", (DecisionUnansweredReason?)null), ("team", DecisionUnansweredReason.Refusal), ("priority", null)],
+            response.Answers.Select(a => Assert.IsType<UnansweredDecisionAnswer>(a)).Select(a => (a.QuestionId, a.Reason)));
+        Assert.Same(error, response.RawRepresentation);
     }
 
     [Fact]
-    public async Task ADistributionUpstreamRefuses_ThrowsAProtocolException_WithAnInvalidResponseErrorInside()
+    public async Task ARefusal_ComesBackAsARefusal_OverUpstream()
+    {
+        var error = new DecisionError(
+            DecisionErrorKind.Refused, "The model refused to answer: team.", [new QuestionFailure("refusal", "team", "The model refused to answer 'team'.")]);
+        using var minos = new FakeMinosClient { Error = error };
+        using var roundTrip = minos.AsUpstreamDecisionClient().AsMinosDecisionClient();
+        var definition = new QuestionSetDefinition(
+            QuestionDefinition.Noul("urgent", "Is it urgent?"),
+            QuestionDefinition.Choice("team", "Which team?", new OptionDefinition("billing", "Payments"), new OptionDefinition("tech", "Bugs")));
+
+        var back = (await roundTrip.EvaluateAsync(new MinosRequest(definition, "s"))).Error;
+
+        // Every question comes back unanswered, since the refusal discarded the other answers.
+        Assert.Equal(DecisionErrorKind.Refused, back.Kind);
+        Assert.Equal(["urgent", "team"], back.Failures.Select(f => f.QuestionKey));
+    }
+
+    [Fact]
+    public async Task AnyOtherError_ComesBackUnchanged_OverUpstream()
+    {
+        var error = new DecisionError(DecisionErrorKind.RateLimited, "Slow down.") { StatusCode = 429, RetryAfter = TimeSpan.FromSeconds(2) };
+        using var minos = new FakeMinosClient { Error = error };
+        using var roundTrip = minos.AsUpstreamDecisionClient().AsMinosDecisionClient();
+
+        var back = (await roundTrip.EvaluateAsync(new MinosRequest(new QuestionSetDefinition(QuestionDefinition.Noul("urgent", "Is it urgent?")), "s"))).Error;
+
+        Assert.Same(error, back);
+    }
+
+    [Fact]
+    public async Task AScoreUpstreamRefuses_ThrowsAnInvalidResponse_WithTheRefusalInside()
     {
         using var minos = new FakeMinosClient
         {
             Respond = (_, definition) => new MinosResponse(definition, [
                 QuestionAnswer.Noul(0.8),
-                QuestionAnswer.Choice(0, 0.5, [0.5, 0.3]),
-                QuestionAnswer.Score(1, 0.6, 0.6, [0.4, 0.6]),
+                QuestionAnswer.Choice(1, 0.7, [0.3, 0.7]),
+                QuestionAnswer.Score(1, -0.6, 0.6, [0.4, 0.6]),
             ]),
         };
         using var client = new MinosDecisionClient(minos);
 
-        var exception = await Assert.ThrowsAsync<DecisionProtocolException>(() => client.GetResponseAsync(Request(Secret)));
+        var exception = await Assert.ThrowsAsync<MinosDecisionException>(() => client.GetDecisionAsync(Request(Secret)));
 
-        var inner = Assert.IsType<MinosDecisionException>(exception.InnerException);
-        var error = inner.Error;
+        var error = exception.Error;
         Assert.NotNull(error);
         Assert.Equal(DecisionErrorKind.InvalidResponse, error.Kind);
         Assert.Equal(exception.Message, error.Message);
-        var caught = Assert.IsType<DecisionProtocolException>(error.Exception);
-        Assert.Equal(exception.Message, caught.Message);
-        Assert.NotSame(caught, exception);
-        Assert.Same(caught, inner.InnerException);
+        Assert.IsType<ArgumentOutOfRangeException>(error.Exception);
+        Assert.Same(error.Exception, exception.InnerException);
         Assert.DoesNotContain(Secret, exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task AnswersThatDoNotFitTheQuestions_ThrowAProtocolException()
+    public async Task AnswersThatDoNotFitTheQuestions_ThrowAnInvalidResponse()
     {
         using var minos = new FakeMinosClient
         {
@@ -488,13 +533,13 @@ public sealed class MinosDecisionClientTests
         };
         using var client = new MinosDecisionClient(minos);
 
-        var exception = await Assert.ThrowsAsync<DecisionProtocolException>(() => client.GetResponseAsync(Request()));
+        var exception = await Assert.ThrowsAsync<MinosDecisionException>(() => client.GetDecisionAsync(Request()));
 
-        Assert.Equal(DecisionErrorKind.InvalidResponse, Assert.IsType<MinosDecisionException>(exception.InnerException).Error?.Kind);
+        Assert.Equal(DecisionErrorKind.InvalidResponse, exception.Error?.Kind);
     }
 
     [Fact]
-    public async Task AnswersInAnotherOrderThanTheQuestions_ThrowAProtocolException_WithAnInvalidResponseErrorInside()
+    public async Task AnswersInAnotherOrderThanTheQuestions_ThrowAnInvalidResponse()
     {
         DecisionQuestion[] questions = [new BinaryDecisionQuestion("first", "First?"), new BinaryDecisionQuestion("second", "Second?")];
 
@@ -507,11 +552,10 @@ public sealed class MinosDecisionClientTests
         };
         using var client = new MinosDecisionClient(minos);
 
-        var exception = await Assert.ThrowsAsync<DecisionProtocolException>(
-            () => client.GetResponseAsync(new UpstreamRequest(Text("ticket text"), questions)));
+        var exception = await Assert.ThrowsAsync<MinosDecisionException>(
+            () => client.GetDecisionAsync(Request(Text("ticket text"), questions)));
 
-        var inner = Assert.IsType<MinosDecisionException>(exception.InnerException);
-        Assert.Equal(DecisionErrorKind.InvalidResponse, inner.Error?.Kind);
+        Assert.Equal(DecisionErrorKind.InvalidResponse, exception.Error?.Kind);
         Assert.Equal("The answers do not match the questions they belong to.", exception.Message);
         Assert.DoesNotContain("first", exception.Message, StringComparison.Ordinal);
     }
@@ -585,7 +629,7 @@ public sealed class MinosDecisionClientTests
         Assert.Equal(1, minos.DisposeCount);
 
         // The call returns a task rather than throwing; the task carries the exception.
-        var task = client.GetResponseAsync(Request());
+        var task = client.GetDecisionAsync(Request());
         await Assert.ThrowsAsync<ObjectDisposedException>(() => task);
         Assert.Empty(minos.Requests);
     }

@@ -13,7 +13,11 @@ Each entry point is named after the client it returns:
 Each adapter owns the client it wraps and disposes it. `docs/extensions-ai-decisions/mapping.md` describes every
 conversion.
 
-This project is not packed. It follows an unreleased upstream API, so every public type carries the upstream
+Upstream has no decision exception type. `MinosDecisionClient` throws a `MinosDecisionException` that carries the Minos
+`DecisionError`, and returns a Minos refusal as `UnansweredDecisionAnswer` values; `UpstreamDecisionClient` turns those
+back into the same errors.
+
+This project is not packed. It follows an upstream API that is merged but not yet released, so every public type carries the upstream
 experimental marker `MEAI001` and can change or disappear with the upstream types. It is built only in the `Decisions`
 solution configuration, against an upstream assembly built locally:
 

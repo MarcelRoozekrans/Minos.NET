@@ -15,13 +15,21 @@ namespace Minos.Extensions.AI.Decisions;
 /// docs/extensions-ai-decisions/mapping.md describes row by row.
 /// </summary>
 /// <remarks>
+/// <para>
 /// Minos to upstream returns <see cref="DecisionErrorKind.Validation"/> before anything is sent for a set with no
 /// questions, as the chat client adapter does, with no <see cref="QuestionFailure"/>. Otherwise it returns
 /// <see cref="DecisionErrorKind.Unsupported"/> before anything is sent for each rule the page refuses, in the order a
 /// native Minos client uses, generic capability rules before provider-specific ones: MIN201 for each question of a kind
-/// the provider does not support in wire order, then MIN206 for images, then each question's page refusals in wire
-/// order, one per rule in rule-id order (MIN205, MIN207 to MIN210).
-/// Every other loss converts as the page says. No message carries question text or state.
+/// the provider does not support in wire order, then each question's page refusals in wire order, one per rule in
+/// rule-id order (MIN205, MIN207 to MIN210). Images travel as upstream request contents.
+/// </para>
+/// <para>
+/// Upstream to Minos throws <see cref="MinosDecisionException"/> for a request Minos cannot hold, before anything is
+/// sent: <see cref="DecisionErrorKind.Validation"/> for no state or a state that is a number, <c>true</c>, <c>false</c>
+/// or <c>null</c>, and <see cref="DecisionErrorKind.Unsupported"/> for instructions or descriptions that are not text
+/// and for request contents that are not inline images of a type Minos accepts.
+/// </para>
+/// <para>Every other loss converts as the page says. No message carries question text or state.</para>
 /// </remarks>
 [Experimental("MEAI001")]
 internal static partial class DecisionMapper
@@ -44,12 +52,16 @@ internal static partial class DecisionMapper
             return Result<UpstreamCall, DecisionError>.Failure(NoQuestions());
         }
 
-        if (CollectUnsupported(request.Definition, request.Images.Count, kinds, providerName) is { } failures)
+        if (CollectUnsupported(request.Definition, kinds, providerName) is { } failures)
         {
             return Result<UpstreamCall, DecisionError>.Failure(Unsupported(failures));
         }
 
-        var upstream = new UpstreamRequest(ToUpstreamState(request.State), Convert(request.Definition));
+        var upstream = new UpstreamRequest(Convert(request.Definition))
+        {
+            State = ToUpstreamState(request.State),
+            Contents = ToUpstreamContents(request.Images),
+        };
         return Result<UpstreamCall, DecisionError>.Success(new UpstreamCall(upstream, new DecisionOptions { ModelId = request.Model }));
     }
 
@@ -69,18 +81,17 @@ internal static partial class DecisionMapper
             return Result<IReadOnlyList<DecisionQuestion>, DecisionError>.Failure(NoQuestions());
         }
 
-        return CollectUnsupported(definition, imageCount: 0, QuestionKinds.All, providerName) is { } failures
+        return CollectUnsupported(definition, QuestionKinds.All, providerName) is { } failures
             ? Result<IReadOnlyList<DecisionQuestion>, DecisionError>.Failure(Unsupported(failures))
             : Result<IReadOnlyList<DecisionQuestion>, DecisionError>.Success(Convert(definition));
     }
 
-    /// <summary>Every rule of the mapping page that <paramref name="definition"/> and its images break.</summary>
+    /// <summary>Every rule of the mapping page that <paramref name="definition"/> breaks.</summary>
     /// <param name="definition">The question set about to be sent.</param>
-    /// <param name="imageCount">How many images the request carries.</param>
     /// <param name="kinds">The question kinds the provider supports.</param>
     /// <param name="providerName">The provider, named at the start of each message.</param>
     /// <returns><see langword="null"/> when the set can be sent; otherwise every failure, in the order the class describes.</returns>
-    internal static List<QuestionFailure>? CollectUnsupported(QuestionSetDefinition definition, int imageCount, QuestionKinds kinds, string providerName)
+    internal static List<QuestionFailure>? CollectUnsupported(QuestionSetDefinition definition, QuestionKinds kinds, string providerName)
     {
         ArgumentNullException.ThrowIfNull(definition);
         ArgumentNullException.ThrowIfNull(providerName);
@@ -97,11 +108,6 @@ internal static partial class DecisionMapper
                         providerName + " does not support " + NameOf(question.Kind) + " questions.");
                 }
             }
-        }
-
-        if (imageCount > 0)
-        {
-            (failures ??= []).Add(new QuestionFailure(DiagnosticIds.ImagesUnsupported, null, providerName + " does not support images."));
         }
 
         foreach (var question in questions)
@@ -152,36 +158,90 @@ internal static partial class DecisionMapper
         return JsonSerializer.SerializeToElement(text, DecisionJsonContext.Default.String);
     }
 
+    /// <summary>Converts Minos images to upstream request contents: one <see cref="DataContent"/> per image, in order.</summary>
+    /// <param name="images">The Minos images.</param>
+    /// <returns>The contents; empty when there are no images.</returns>
+    internal static AIContent[] ToUpstreamContents(IReadOnlyList<DecisionImage> images)
+    {
+        ArgumentNullException.ThrowIfNull(images);
+
+        var contents = images.Count == 0 ? [] : new AIContent[images.Count];
+        for (var i = 0; i < contents.Length; i++)
+        {
+            contents[i] = new DataContent(images[i].Data, images[i].MediaType);
+        }
+
+        return contents;
+    }
+
     /// <summary>Converts an upstream request to a Minos request, with a new question set on each call.</summary>
     /// <param name="request">The upstream request.</param>
     /// <param name="options">The upstream options, for the model; may be <see langword="null"/>.</param>
-    /// <returns>The Minos request, with retry attempt 0, no images and no deadline.</returns>
-    /// <exception cref="DecisionClientException">The state is a number, <c>true</c>, <c>false</c> or <c>null</c>; not transient.</exception>
+    /// <returns>The Minos request, with the contents as its images, retry attempt 0 and no deadline.</returns>
+    /// <exception cref="MinosDecisionException">The request is one Minos cannot hold; see the class remarks.</exception>
     /// <remarks>The options' additional properties and raw representation factory have no Minos slot and are ignored.</remarks>
     internal static MinosRequest ToMinos(UpstreamRequest request, DecisionOptions? options)
     {
         ArgumentNullException.ThrowIfNull(request);
 
         var state = ToMinosState(request.State);
-        return new MinosRequest(ToMinosDefinition(request.Questions), state) { Model = options?.ModelId };
+        var images = ToMinosImages(request.Contents);
+        return new MinosRequest(ToMinosDefinition(request.Questions), state) { Model = options?.ModelId, Images = images };
     }
 
     /// <summary>Converts upstream state to Minos state: a JSON string to text, an object or array to JSON.</summary>
     /// <param name="state">The upstream state.</param>
     /// <returns>The Minos content.</returns>
-    /// <exception cref="DecisionClientException">The state is a number, <c>true</c>, <c>false</c> or <c>null</c>; not transient.</exception>
-    internal static DecisionContent ToMinosState(JsonElement state)
-        => state.ValueKind is JsonValueKind.String or JsonValueKind.Object or JsonValueKind.Array
-            ? DecisionContent.FromJson(state)
-            : throw new DecisionClientException(
-                "A Minos decision client takes state that is a JSON string, object or array only.", isTransient: false);
+    /// <exception cref="MinosDecisionException">
+    /// <see cref="DecisionErrorKind.Validation"/>: there is no state, or it is a number, <c>true</c>, <c>false</c> or <c>null</c>.
+    /// </exception>
+    internal static DecisionContent ToMinosState(JsonElement? state)
+        => state is { ValueKind: JsonValueKind.String or JsonValueKind.Object or JsonValueKind.Array } json
+            ? DecisionContent.FromJson(json)
+            : throw Refuse(DecisionErrorKind.Validation, StateMessage);
+
+    /// <summary>Converts upstream request contents to Minos images, in order.</summary>
+    /// <param name="contents">The upstream contents.</param>
+    /// <returns>The images; empty when there are no contents.</returns>
+    /// <exception cref="MinosDecisionException">
+    /// <see cref="DecisionErrorKind.Unsupported"/>: a content is not a <see cref="DataContent"/> with inline
+    /// <c>image/png</c>, <c>image/jpeg</c>, <c>image/webp</c> or <c>image/gif</c> data.
+    /// </exception>
+    internal static DecisionImage[] ToMinosImages(IList<AIContent> contents)
+    {
+        ArgumentNullException.ThrowIfNull(contents);
+
+        var images = contents.Count == 0 ? [] : new DecisionImage[contents.Count];
+        for (var i = 0; i < images.Length; i++)
+        {
+            if (contents[i] is not DataContent { Data.IsEmpty: false } data)
+            {
+                throw Refuse(DecisionErrorKind.Unsupported, ContentsMessage);
+            }
+
+            try
+            {
+                images[i] = DecisionImage.FromBytes(data.Data, data.MediaType);
+            }
+            catch (ArgumentException exception)
+            {
+                throw Refuse(DecisionErrorKind.Unsupported, ContentsMessage, exception);
+            }
+        }
+
+        return images;
+    }
 
     /// <summary>
-    /// Converts upstream questions to a Minos question set, in order. Instructions and descriptions become text. Score
-    /// levels are keyed by position, as Minos keys them; their upstream ids stay on the upstream question.
+    /// Converts upstream questions to a Minos question set, in order. Instructions and descriptions become text: the
+    /// text of their <see cref="TextContent"/> items joined with nothing between, as upstream joins a message's text.
+    /// Score levels are keyed by position, as Minos keys them; their upstream ids stay on the upstream question.
     /// </summary>
     /// <param name="questions">The upstream questions, which upstream has already checked.</param>
     /// <returns>A new question set.</returns>
+    /// <exception cref="MinosDecisionException">
+    /// <see cref="DecisionErrorKind.Unsupported"/>: an instruction or description holds a content that is not text.
+    /// </exception>
     internal static QuestionSetDefinition ToMinosDefinition(IReadOnlyList<DecisionQuestion> questions)
     {
         ArgumentNullException.ThrowIfNull(questions);
@@ -198,9 +258,9 @@ internal static partial class DecisionMapper
     private static QuestionDefinition ToMinos(DecisionQuestion question) => question switch
     {
         BinaryDecisionQuestion binary => QuestionDefinition.Noul(
-            binary.Id, binary.Instructions, TextOrNull(binary.TrueDescription), TextOrNull(binary.FalseDescription)),
-        ChoiceDecisionQuestion choice => QuestionDefinition.Choice(choice.Id, choice.Instructions, Options(choice.Candidates)),
-        ScoreDecisionQuestion score => QuestionDefinition.Score(score.Id, score.Instructions, Levels(score.Levels)),
+            binary.Id, TextOf(binary.Instructions), TextOrNull(binary.TrueDescription), TextOrNull(binary.FalseDescription)),
+        ChoiceDecisionQuestion choice => QuestionDefinition.Choice(choice.Id, TextOf(choice.Instructions), Options(choice.Candidates)),
+        ScoreDecisionQuestion score => QuestionDefinition.Score(score.Id, TextOf(score.Instructions), Levels(score.Levels)),
 
         // The base constructor is private protected, so upstream's three question types are the only ones.
         _ => throw new UnreachableException(),
@@ -211,7 +271,7 @@ internal static partial class DecisionMapper
         var options = new OptionDefinition[candidates.Count];
         for (var i = 0; i < options.Length; i++)
         {
-            options[i] = new OptionDefinition(candidates[i].Id, Criterion.Text(candidates[i].Description));
+            options[i] = new OptionDefinition(candidates[i].Id, Criterion.Text(TextOf(candidates[i].Description)));
         }
 
         return options;
@@ -222,13 +282,46 @@ internal static partial class DecisionMapper
         var criteria = new Criterion[levels.Count];
         for (var i = 0; i < criteria.Length; i++)
         {
-            criteria[i] = Criterion.Text(levels[i].Description);
+            criteria[i] = Criterion.Text(TextOf(levels[i].Description));
         }
 
         return criteria;
     }
 
-    private static DecisionContent? TextOrNull(string? text) => text is null ? (DecisionContent?)null : DecisionContent.FromString(text);
+    private static DecisionContent? TextOrNull(IList<AIContent>? contents)
+        => contents is null ? (DecisionContent?)null : DecisionContent.FromString(TextOf(contents));
+
+    // The text items joined with nothing between, as ChatMessage.Text joins them; any other content is refused.
+    private static string TextOf(IList<AIContent> contents)
+    {
+        if (contents.Count == 1 && contents[0] is TextContent single)
+        {
+            return single.Text;
+        }
+
+        var builder = new System.Text.StringBuilder();
+        foreach (var content in contents)
+        {
+            if (content is not TextContent text)
+            {
+                throw Refuse(DecisionErrorKind.Unsupported, NonTextMessage);
+            }
+
+            builder.Append(text.Text);
+        }
+
+        return builder.ToString();
+    }
+
+    private const string StateMessage = "A Minos decision client takes state that is a JSON string, object or array only.";
+
+    private const string ContentsMessage =
+        "A Minos decision client takes request contents that are inline image/png, image/jpeg, image/webp or image/gif data only.";
+
+    private const string NonTextMessage = "A Minos decision client takes instructions and descriptions that are text only.";
+
+    private static MinosDecisionException Refuse(DecisionErrorKind kind, string message, Exception? exception = null)
+        => new(new DecisionError(kind, message) { Exception = exception });
 
     // Called only once CollectUnsupported found nothing, so every upstream constructor check passes.
     private static DecisionQuestion[] Convert(QuestionSetDefinition definition)
@@ -259,7 +352,7 @@ internal static partial class DecisionMapper
                     candidates[i] = new DecisionCandidate(option.Key, Description(option));
                 }
 
-                return new ChoiceDecisionQuestion(question.Key, instructions, candidates);
+                return new ChoiceDecisionQuestion(question.Key, candidates, instructions);
             default:
                 var levels = new DecisionScoreLevel[question.Options.Count];
                 for (var i = 0; i < levels.Length; i++)
@@ -269,7 +362,7 @@ internal static partial class DecisionMapper
                     levels[i] = new DecisionScoreLevel(level.Key, Description(level));
                 }
 
-                return new ScoreDecisionQuestion(question.Key, instructions, levels);
+                return new ScoreDecisionQuestion(question.Key, levels, instructions);
         }
     }
 

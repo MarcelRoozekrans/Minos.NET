@@ -18,6 +18,9 @@ internal static class MinosPropertyKeys
     /// </summary>
     internal const string ProbabilitySource = "minos.probabilitySource";
 
+    /// <summary>The provider's id for the response, on a response.</summary>
+    internal const string ResponseId = "minos.responseId";
+
     /// <summary>The host an aggregator routed the call to, on a response.</summary>
     internal const string UpstreamProvider = "minos.upstreamProvider";
 

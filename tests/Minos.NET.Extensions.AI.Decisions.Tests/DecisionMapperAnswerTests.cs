@@ -21,21 +21,20 @@ public sealed class DecisionMapperAnswerTests
     private static readonly DecisionQuestion[] UpstreamQuestions =
     [
         new BinaryDecisionQuestion("urgent", "Is it urgent?"),
-        new ChoiceDecisionQuestion("team", "Which team?", [new("billing", "Payments"), new("tech", "Bugs"), new("sales", "Deals")]),
-        new ScoreDecisionQuestion("priority", "How soon?", [new("never", "Never"), new("later", "Later"), new("week", "This week"), new("today", "Today")]),
+        new ChoiceDecisionQuestion("team", [new("billing", "Payments"), new("tech", "Bugs"), new("sales", "Deals")], "Which team?"),
+        new ScoreDecisionQuestion("priority", [new("never", "Never"), new("later", "Later"), new("week", "This week"), new("today", "Today")], "How soon?"),
     ];
 
     // ---- Minos to upstream: Over Minos ----
 
     [Fact]
-    public void AnAnswerForAnotherQuestion_ThrowsAProtocolException_ThatNamesNoKey()
+    public void AnAnswerForAnotherQuestion_ThrowsAnInvalidResponse_ThatNamesNoKey()
     {
         // The right kind and option count, but the key of another question: Over Minos pairs by position, so the key is checked.
-        var error = Assert.Throws<DecisionProtocolException>(
-            () => DecisionMapper.ToUpstreamAnswer(Keyed(QuestionAnswer.Noul(0.9), "other"), UpstreamQuestions[0]));
+        var error = AssertInvalid(() => DecisionMapper.ToUpstreamAnswer(Keyed(QuestionAnswer.Noul(0.9), "other"), UpstreamQuestions[0]));
 
         Assert.Equal("The answers do not match the questions they belong to.", error.Message);
-        Assert.Throws<DecisionProtocolException>(() => DecisionMapper.ToUpstreamAnswer(QuestionAnswer.Noul(0.9), UpstreamQuestions[0]));
+        AssertInvalid(() => DecisionMapper.ToUpstreamAnswer(QuestionAnswer.Noul(0.9), UpstreamQuestions[0]));
     }
 
     [Fact]
@@ -45,7 +44,6 @@ public sealed class DecisionMapperAnswerTests
             DecisionMapper.ToUpstreamAnswer(Keyed(QuestionAnswer.Noul(0.83, ProbabilitySource.Logprobs), UpstreamQuestions[0].Id), UpstreamQuestions[0]));
 
         Assert.Equal(("urgent", DecisionKind.Binary, 0.83), (answer.QuestionId, answer.Kind, answer.TrueProbability));
-        Assert.Equal(DecisionPrecision.TwoDecimalPlaces, answer.Precision);
         Assert.Null(answer.RawRepresentation);
 
         // A Noul has no confidence and no chosen level, so only the source is written.
@@ -64,7 +62,6 @@ public sealed class DecisionMapperAnswerTests
 
         Assert.Equal(("team", DecisionKind.Choice, "tech"), (answer.QuestionId, answer.Kind, answer.SelectedCandidateId));
         Assert.Equal([("billing", 0.5), ("tech", 0.3), ("sales", 0.2)], answer.Probabilities.Select(p => (p.Id, p.Value)));
-        Assert.Equal(DecisionPrecision.TwoDecimalPlaces, answer.Precision);
 
         var properties = Assert.IsAssignableFrom<IReadOnlyDictionary<string, object?>>(answer.AdditionalProperties);
         Assert.Equal(["minos.confidence", "minos.probabilitySource"], properties.Keys.Order(StringComparer.Ordinal));
@@ -81,8 +78,6 @@ public sealed class DecisionMapperAnswerTests
 
         Assert.Equal(("priority", DecisionKind.Score, 1.4), (answer.QuestionId, answer.Kind, answer.Score));
         Assert.Equal([("never", 0.1), ("later", 0.55), ("week", 0.2), ("today", 0.15)], answer.Probabilities.Select(p => (p.Id, p.Value)));
-        Assert.Equal(1.4, answer.ExpectedScore, 9);
-        Assert.Equal(DecisionPrecision.TwoDecimalPlaces, answer.Precision);
 
         var properties = Assert.IsAssignableFrom<IReadOnlyDictionary<string, object?>>(answer.AdditionalProperties);
         Assert.Equal(["minos.chosenLevel", "minos.confidence", "minos.probabilitySource"], properties.Keys.Order(StringComparer.Ordinal));
@@ -92,75 +87,73 @@ public sealed class DecisionMapperAnswerTests
     }
 
     [Fact]
-    public void AScoreFromTheGuardrailsRecordings_PassesUnderTwoDecimalPlaces()
+    public void AScoreFromTheGuardrailsRecordings_IsKeptAsReported()
     {
         // A recorded answer: the provider's expected level is 2.97, the rounded distribution's is 2.98.
         double[] probabilities = [0, 0, 0.02, 0.98];
-        var question = new ScoreDecisionQuestion("severity", null, [new("0", "None"), new("1", "Low"), new("2", "High"), new("3", "Severe")]);
+        var question = new ScoreDecisionQuestion("severity", [new("0", "None"), new("1", "Low"), new("2", "High"), new("3", "Severe")]);
 
         var answer = Assert.IsType<ScoreDecisionAnswer>(
             DecisionMapper.ToUpstreamAnswer(Keyed(QuestionAnswer.Score(3, 2.97, 0.98, probabilities), question.Id), question));
 
         Assert.Equal(2.97, answer.Score);
-        Assert.Equal(DecisionPrecision.TwoDecimalPlaces, answer.Precision);
-
-        // The same answer declared HighPrecision breaks upstream's agreement check, which is why the precision is declared.
-        var exact = probabilities.Select((p, i) => new DecisionProbability(i.ToString(System.Globalization.CultureInfo.InvariantCulture), p)).ToArray();
-        Assert.Throws<DecisionProtocolException>(() => new ScoreDecisionAnswer("severity", 2.97, exact, DecisionPrecision.HighPrecision));
+        Assert.Equal(probabilities, answer.Probabilities.Select(p => p.Value));
     }
 
     [Fact]
-    public void ARoundedDistribution_WithinTheTolerance_IsKeptAsReported()
+    public void ARoundedDistribution_IsKeptAsReported()
     {
-        // Sums to 0.99: within 3 x 0.005 + 0.000001 of 1, and not repaired.
+        // Sums to 0.99 and is not repaired.
         var answer = Assert.IsType<ChoiceDecisionAnswer>(
             DecisionMapper.ToUpstreamAnswer(Keyed(QuestionAnswer.Choice(0, 0.33, [0.33, 0.33, 0.33]), UpstreamQuestions[1].Id), UpstreamQuestions[1]));
 
         Assert.Equal([0.33, 0.33, 0.33], answer.Probabilities.Select(p => p.Value));
     }
 
-    [Fact]
-    public void ADistributionOutsideTheTolerance_ThrowsUpstreamsProtocolException_NotASilentFix()
-    {
-        // Sums to 0.9, further from 1 than 3 x 0.005 + 0.000001.
-        var choice = QuestionAnswer.Choice(0, 0.5, [0.5, 0.3, 0.1]);
-        var choiceError = Assert.Throws<DecisionProtocolException>(() => DecisionMapper.ToUpstreamAnswer(Keyed(choice, UpstreamQuestions[1].Id), UpstreamQuestions[1]));
-        Assert.Equal("A probability distribution must sum to 1 within the bound allowed by its declared rounding.", choiceError.Message);
-
-        var score = QuestionAnswer.Score(0, 0.5, 0.6, [0.6, 0.6, 0, 0]);
-        Assert.Throws<DecisionProtocolException>(() => DecisionMapper.ToUpstreamAnswer(Keyed(score, UpstreamQuestions[2].Id), UpstreamQuestions[2]));
-    }
-
-    [Fact]
-    public void AScoreThatDisagreesWithItsDistribution_ThrowsUpstreamsProtocolException()
-    {
-        // The distribution puts everything on level 0, so no rounding allows an expected level of 2.
-        var score = QuestionAnswer.Score(0, 2, 1, [1, 0, 0, 0]);
-
-        var error = Assert.Throws<DecisionProtocolException>(() => DecisionMapper.ToUpstreamAnswer(Keyed(score, UpstreamQuestions[2].Id), UpstreamQuestions[2]));
-        Assert.Equal("The score does not agree with its probability distribution.", error.Message);
-    }
-
     [Theory]
-    [InlineData(3.5)]
     [InlineData(-0.5)]
-    public void AnExpectedLevelOutsideTheLevelRange_ThrowsUpstreamsProtocolException(double expected)
+    [InlineData(-3)]
+    public void AScoreUpstreamRefuses_ThrowsAnInvalidResponse_ThatNamesNoValue(double expected)
     {
         var score = QuestionAnswer.Score(0, expected, 0.25, [0.25, 0.25, 0.25, 0.25]);
 
-        var error = Assert.Throws<DecisionProtocolException>(() => DecisionMapper.ToUpstreamAnswer(Keyed(score, UpstreamQuestions[2].Id), UpstreamQuestions[2]));
-        Assert.Equal("A score must be finite and within the ordinal level range.", error.Message);
+        var error = AssertInvalid(() => DecisionMapper.ToUpstreamAnswer(Keyed(score, UpstreamQuestions[2].Id), UpstreamQuestions[2]));
+
+        Assert.Equal("A Minos answer holds a probability or a score that upstream refuses.", error.Message);
+        Assert.IsType<ArgumentOutOfRangeException>(error.Error?.Exception);
+        Assert.DoesNotContain(expected.ToString(System.Globalization.CultureInfo.InvariantCulture), error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void AnAnswerOfAnotherKind_ThanItsQuestion_ThrowsAProtocolException()
+    public void AnAnswerOfAnotherKind_ThanItsQuestion_ThrowsAnInvalidResponse()
     {
-        var error = Assert.Throws<DecisionProtocolException>(
+        var error = AssertInvalid(
             () => DecisionMapper.ToUpstreamAnswer(Keyed(QuestionAnswer.Noul(0.9), UpstreamQuestions[1].Id), UpstreamQuestions[1]));
         Assert.DoesNotContain("0.9", error.Message, StringComparison.Ordinal);
 
-        Assert.Throws<DecisionProtocolException>(
+        AssertInvalid(
             () => DecisionMapper.ToUpstreamAnswer(Keyed(QuestionAnswer.Choice(0, 1, [1, 0]), UpstreamQuestions[1].Id), UpstreamQuestions[1]));
+    }
+
+    [Fact]
+    public void ARefusal_BecomesOneUnansweredAnswerPerQuestion_WithTheRefusalReasonOnTheRefusedOnes()
+    {
+        var error = new DecisionError(
+            DecisionErrorKind.Refused, "The model refused to answer: team.", [new QuestionFailure("refusal", "team", "The model refused to answer 'team'.")]);
+
+        var answers = DecisionMapper.ToUnansweredAnswers(error, UpstreamQuestions);
+
+        Assert.Equal(
+            [("urgent", DecisionKind.Binary, (DecisionUnansweredReason?)null), ("team", DecisionKind.Choice, DecisionUnansweredReason.Refusal), ("priority", DecisionKind.Score, null)],
+            answers.Select(a => Assert.IsType<UnansweredDecisionAnswer>(a)).Select(a => (a.QuestionId, a.Kind, a.Reason)));
+    }
+
+    [Fact]
+    public void ARefusalThatNamesNoQuestion_RefusesEveryQuestion()
+    {
+        var answers = DecisionMapper.ToUnansweredAnswers(new DecisionError(DecisionErrorKind.Refused, "Refused."), UpstreamQuestions);
+
+        Assert.All(answers, a => Assert.Equal(DecisionUnansweredReason.Refusal, Assert.IsType<UnansweredDecisionAnswer>(a).Reason));
     }
 
     [Fact]
@@ -176,12 +169,7 @@ public sealed class DecisionMapperAnswerTests
         var answers = DecisionMapper.ToUpstreamAnswers(response, UpstreamQuestions);
 
         Assert.Equal(["urgent", "team", "priority"], answers.Select(a => a.QuestionId));
-        Assert.All(answers, a => Assert.Equal(DecisionPrecision.TwoDecimalPlaces, a.Precision));
-
-        // Upstream's own response checks the answers against the request: ids, kinds and probability ids in order.
-        _ = new Microsoft.Extensions.AI.DecisionResponse(
-            new Microsoft.Extensions.AI.DecisionRequest(JsonSerializer.SerializeToElement("s", DecisionJsonContext.Default.String), UpstreamQuestions),
-            answers);
+        Assert.Equal([DecisionKind.Binary, DecisionKind.Choice, DecisionKind.Score], answers.Select(a => a.Kind));
     }
 
     // A factory answer has no key; a response gives it the key of its question. This builds a one-question response
@@ -238,27 +226,36 @@ public sealed class DecisionMapperAnswerTests
     }
 
     [Fact]
-    public void AScoreAnswer_WithoutAScore_TakesTheExpectedScoreAsTheExpectedLevel()
+    public void AScoreAnswer_WithoutAScore_TakesTheExpectedPositionAsTheExpectedLevel()
     {
         var upstream = new ScoreDecisionAnswer("priority", null, [new("0", 0), new("1", 0.5), new("2", 0.25), new("3", 0.25)]);
+        var question = new ScoreDecisionQuestion("priority", [new("0", "a"), new("1", "b"), new("2", "c"), new("3", "d")]);
 
         var answer = Success(DecisionMapper.ToMinosAnswer(upstream, Definition.Questions[2]));
 
-        Assert.Equal(upstream.ExpectedScore, answer.Expected);
+        Assert.Equal(upstream.GetExpectedScore(question), answer.Expected);
         Assert.Equal(1.75, answer.Expected, 9);
     }
 
-    [Theory]
-    [InlineData(DecisionPrecision.HighPrecision)]
-    [InlineData(DecisionPrecision.FourDecimalPlaces)]
-    [InlineData(DecisionPrecision.TwoDecimalPlaces)]
-    public void TheProbabilitySource_IsModel_WithoutTheKey_WhateverThePrecision(DecisionPrecision precision)
+    [Fact]
+    public void AScoreAnswer_WithoutAScoreOrAnyProbability_IsAnInvalidResponse()
+    {
+        var upstream = new ScoreDecisionAnswer("priority", null, [new("0", 0), new("1", 0), new("2", 0), new("3", 0)]);
+
+        var result = DecisionMapper.ToMinosAnswer(upstream, Definition.Questions[2]);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(DecisionErrorKind.InvalidResponse, result.Error.Kind);
+    }
+
+    [Fact]
+    public void TheProbabilitySource_IsModel_WithoutTheKey()
     {
         DecisionAnswer[] upstream =
         [
-            new BinaryDecisionAnswer("urgent", 0.5, precision),
-            new ChoiceDecisionAnswer("team", "billing", [new("billing", 0.5), new("tech", 0.25), new("sales", 0.25)], precision),
-            new ScoreDecisionAnswer("priority", null, [new("0", 0.25), new("1", 0.25), new("2", 0.25), new("3", 0.25)], precision),
+            new BinaryDecisionAnswer("urgent", 0.5),
+            new ChoiceDecisionAnswer("team", "billing", [new("billing", 0.5), new("tech", 0.25), new("sales", 0.25)]),
+            new ScoreDecisionAnswer("priority", null, [new("0", 0.25), new("1", 0.25), new("2", 0.25), new("3", 0.25)]),
         ];
 
         var answers = Success(DecisionMapper.ToMinosAnswers(upstream, Definition));
@@ -270,9 +267,9 @@ public sealed class DecisionMapperAnswerTests
     public void TheMinosKeys_AreReadBack_OverTheAssumptions()
     {
         var properties = Properties(("minos.chosenLevel", 3), ("minos.confidence", 0.42), ("minos.probabilitySource", "logprobs"));
-        var score = new ScoreDecisionAnswer("priority", 1.65, [new("0", 0.1), new("1", 0.35), new("2", 0.35), new("3", 0.2)], additionalProperties: properties);
-        var choice = new ChoiceDecisionAnswer("team", "tech", [new("billing", 0.6), new("tech", 0.3), new("sales", 0.1)], additionalProperties: Properties(("minos.confidence", 0.9), ("minos.probabilitySource", "verbalized")));
-        var noul = new BinaryDecisionAnswer("urgent", 0.5, additionalProperties: Properties(("minos.probabilitySource", "verbalized")));
+        var score = new ScoreDecisionAnswer("priority", 1.65, [new("0", 0.1), new("1", 0.35), new("2", 0.35), new("3", 0.2)]) { AdditionalProperties = properties };
+        var choice = new ChoiceDecisionAnswer("team", "tech", [new("billing", 0.6), new("tech", 0.3), new("sales", 0.1)]) { AdditionalProperties = Properties(("minos.confidence", 0.9), ("minos.probabilitySource", "verbalized")) };
+        var noul = new BinaryDecisionAnswer("urgent", 0.5) { AdditionalProperties = Properties(("minos.probabilitySource", "verbalized")) };
 
         var answers = Success(DecisionMapper.ToMinosAnswers([noul, choice, score], Definition));
 
@@ -302,9 +299,9 @@ public sealed class DecisionMapperAnswerTests
     }
 
     [Fact]
-    public void OtherProperties_AndThePrecision_AreDropped()
+    public void OtherProperties_AndTheRawRepresentation_AreDropped()
     {
-        var upstream = new BinaryDecisionAnswer("urgent", 0.5, DecisionPrecision.FourDecimalPlaces, rawRepresentation: new object(), Properties(("vendor.trace", "x")));
+        var upstream = new BinaryDecisionAnswer("urgent", 0.5) { RawRepresentation = new object(), AdditionalProperties = Properties(("vendor.trace", "x")) };
 
         var answer = Success(DecisionMapper.ToMinosAnswer(upstream, Definition.Questions[0]));
 
@@ -324,7 +321,7 @@ public sealed class DecisionMapperAnswerTests
     public void AMalformedMinosKey_IsAnInvalidResponse_WithoutItsValueInTheMessage(string key, string json)
     {
         var properties = Properties((key, JsonSerializer.Deserialize<JsonElement>(json)));
-        var score = new ScoreDecisionAnswer("priority", 1.65, [new("0", 0.1), new("1", 0.35), new("2", 0.35), new("3", 0.2)], additionalProperties: properties);
+        var score = new ScoreDecisionAnswer("priority", 1.65, [new("0", 0.1), new("1", 0.35), new("2", 0.35), new("3", 0.2)]) { AdditionalProperties = properties };
 
         var result = DecisionMapper.ToMinosAnswer(score, Definition.Questions[2]);
 
@@ -340,7 +337,7 @@ public sealed class DecisionMapperAnswerTests
     [InlineData("minos.probabilitySource")]
     public void APresentButNullMinosKey_IsAnInvalidResponse(string key)
     {
-        var score = new ScoreDecisionAnswer("priority", 1.65, [new("0", 0.1), new("1", 0.35), new("2", 0.35), new("3", 0.2)], additionalProperties: Properties((key, null)));
+        var score = new ScoreDecisionAnswer("priority", 1.65, [new("0", 0.1), new("1", 0.35), new("2", 0.35), new("3", 0.2)]) { AdditionalProperties = Properties((key, null)) };
 
         var result = DecisionMapper.ToMinosAnswer(score, Definition.Questions[2]);
 
@@ -352,12 +349,15 @@ public sealed class DecisionMapperAnswerTests
     [Fact]
     public void AnAnswerThatDoesNotMatchItsQuestion_IsAnInvalidResponse()
     {
-        // Upstream's response constructor checks these, so they reach the mapper only from a caller that skipped it.
         var wrongKind = DecisionMapper.ToMinosAnswer(new BinaryDecisionAnswer("team", 0.5), Definition.Questions[1]);
         var wrongId = DecisionMapper.ToMinosAnswer(new BinaryDecisionAnswer("other", 0.5), Definition.Questions[0]);
         var wrongOrder = DecisionMapper.ToMinosAnswer(
             new ChoiceDecisionAnswer("team", "tech", [new("tech", 0.6), new("billing", 0.3), new("sales", 0.1)]), Definition.Questions[1]);
         var wrongCount = DecisionMapper.ToMinosAnswers([new BinaryDecisionAnswer("urgent", 0.5)], Definition);
+        var notSelectable = DecisionMapper.ToMinosAnswer(
+            new ChoiceDecisionAnswer("team", "nobody", [new("billing", 0.6), new("tech", 0.3), new("sales", 0.1)]), Definition.Questions[1]);
+        var duplicate = DecisionMapper.ToMinosAnswers(
+            [new BinaryDecisionAnswer("urgent", 0.5), new BinaryDecisionAnswer("urgent", 0.5), new BinaryDecisionAnswer("team", 0.5)], Definition);
 
         Assert.True(wrongKind.IsFailure);
         Assert.Equal(DecisionErrorKind.InvalidResponse, wrongKind.Error.Kind);
@@ -367,6 +367,44 @@ public sealed class DecisionMapperAnswerTests
         Assert.Equal(DecisionErrorKind.InvalidResponse, wrongOrder.Error.Kind);
         Assert.True(wrongCount.IsFailure);
         Assert.Equal(DecisionErrorKind.InvalidResponse, wrongCount.Error.Kind);
+        Assert.True(notSelectable.IsFailure);
+        Assert.Equal(DecisionErrorKind.InvalidResponse, notSelectable.Error.Kind);
+        Assert.True(duplicate.IsFailure);
+        Assert.Equal(DecisionErrorKind.InvalidResponse, duplicate.Error.Kind);
+    }
+
+    [Fact]
+    public void Answers_ArePairedWithQuestionsById_InAnyOrder()
+    {
+        DecisionAnswer[] upstream =
+        [
+            new ScoreDecisionAnswer("priority", 2.5, [new("0", 0), new("1", 0.1), new("2", 0.3), new("3", 0.6)]),
+            new BinaryDecisionAnswer("urgent", 0.8),
+            new ChoiceDecisionAnswer("team", "sales", [new("billing", 0.1), new("tech", 0.1), new("sales", 0.8)]),
+        ];
+
+        var answers = Success(DecisionMapper.ToMinosAnswers(upstream, Definition));
+
+        Assert.Equal([QuestionKind.Noul, QuestionKind.Choice, QuestionKind.Score], answers.Select(a => a.Kind));
+        Assert.Equal(0.8, answers[0].Probability);
+    }
+
+    [Fact]
+    public void UnansweredAnswers_AreARefusal_NamingEachUnansweredQuestionInQuestionOrder()
+    {
+        DecisionAnswer[] upstream =
+        [
+            new UnansweredDecisionAnswer("priority", DecisionKind.Score) { Reason = DecisionUnansweredReason.Refusal },
+            new BinaryDecisionAnswer("urgent", 0.8),
+            new UnansweredDecisionAnswer("team", DecisionKind.Choice),
+        ];
+
+        var result = DecisionMapper.ToMinosAnswers(upstream, Definition);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(DecisionErrorKind.Refused, result.Error.Kind);
+        Assert.Equal("The model did not answer: team, priority.", result.Error.Message);
+        Assert.Equal([("refusal", "team"), ("refusal", "priority")], result.Error.Failures.Select(f => (f.Rule, f.QuestionKey)));
     }
 
     [Fact]
@@ -425,12 +463,19 @@ public sealed class DecisionMapperAnswerTests
             ("minos.chosenLevel", "minos.confidence", "minos.probabilitySource"),
             (MinosPropertyKeys.ChosenLevel, MinosPropertyKeys.Confidence, MinosPropertyKeys.ProbabilitySource));
         Assert.Equal(
-            ("minos.upstreamProvider", "minos.path", "minos.cost", "minos.isCached"),
-            (MinosPropertyKeys.UpstreamProvider, MinosPropertyKeys.Path, MinosPropertyKeys.Cost, MinosPropertyKeys.IsCached));
+            ("minos.responseId", "minos.upstreamProvider", "minos.path", "minos.cost", "minos.isCached"),
+            (MinosPropertyKeys.ResponseId, MinosPropertyKeys.UpstreamProvider, MinosPropertyKeys.Path, MinosPropertyKeys.Cost, MinosPropertyKeys.IsCached));
     }
 
-    private static Dictionary<string, object?> Properties(params (string Key, object? Value)[] entries)
-        => entries.ToDictionary(e => e.Key, e => e.Value, StringComparer.Ordinal);
+    private static AdditionalPropertiesDictionary Properties(params (string Key, object? Value)[] entries)
+        => new(entries.ToDictionary(e => e.Key, e => e.Value, StringComparer.Ordinal));
+
+    private static MinosDecisionException AssertInvalid(Func<object> act)
+    {
+        var exception = Assert.Throws<MinosDecisionException>(act);
+        Assert.Equal(DecisionErrorKind.InvalidResponse, exception.Error?.Kind);
+        return exception;
+    }
 
     private static T Success<T>(ZeroAlloc.Results.Result<T, DecisionError> result)
     {
