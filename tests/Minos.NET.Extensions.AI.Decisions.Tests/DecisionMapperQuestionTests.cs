@@ -32,15 +32,15 @@ public sealed class DecisionMapperQuestionTests
 
         Assert.Equal(3, questions.Count);
         var noul = Assert.IsType<BinaryDecisionQuestion>(questions[0]);
-        Assert.Equal(("urgent", DecisionKind.Binary, "Is it urgent?", "Today", "Can wait"), (noul.Id, noul.Kind, noul.Instructions, noul.TrueDescription, noul.FalseDescription));
+        Assert.Equal(("urgent", DecisionKind.Binary, "Is it urgent?", "Today", "Can wait"), (noul.Id, noul.Kind, Text(noul.Instructions), Text(noul.TrueDescription), Text(noul.FalseDescription)));
 
         var choice = Assert.IsType<ChoiceDecisionQuestion>(questions[1]);
-        Assert.Equal(("team", DecisionKind.Choice, "Which team?"), (choice.Id, choice.Kind, choice.Instructions));
-        Assert.Equal([("billing", "Payments"), ("tech", "Bugs")], choice.Candidates.Select(c => (c.Id, c.Description)));
+        Assert.Equal(("team", DecisionKind.Choice, "Which team?"), (choice.Id, choice.Kind, Text(choice.Instructions)));
+        Assert.Equal([("billing", "Payments"), ("tech", "Bugs")], choice.Candidates.Select(c => (c.Id, Text(c.Description))));
 
         var score = Assert.IsType<ScoreDecisionQuestion>(questions[2]);
-        Assert.Equal(("priority", DecisionKind.Score, "How soon?"), (score.Id, score.Kind, score.Instructions));
-        Assert.Equal([("0", "Later"), ("1", "This week"), ("2", "Today")], score.Levels.Select(l => (l.Id, l.Description)));
+        Assert.Equal(("priority", DecisionKind.Score, "How soon?"), (score.Id, score.Kind, Text(score.Instructions)));
+        Assert.Equal([("0", "Later"), ("1", "This week"), ("2", "Today")], score.Levels.Select(l => (l.Id, Text(l.Description))));
     }
 
     [Fact]
@@ -65,7 +65,7 @@ public sealed class DecisionMapperQuestionTests
 
         var choice = Assert.IsType<ChoiceDecisionQuestion>(Success(DecisionMapper.ToUpstreamQuestions(definition, Provider))[0]);
 
-        Assert.Equal([("billing", "billing"), ("tech", "Bugs")], choice.Candidates.Select(c => (c.Id, c.Description)));
+        Assert.Equal([("billing", "billing"), ("tech", "Bugs")], choice.Candidates.Select(c => (c.Id, Text(c.Description))));
 
         // The loss: the option comes back described by its key, not undescribed.
         var back = DecisionMapper.ToMinosDefinition([choice]).Questions[0].Options[0];
@@ -82,7 +82,7 @@ public sealed class DecisionMapperQuestionTests
 
         var questions = Success(DecisionMapper.ToUpstreamQuestions(definition, Provider));
 
-        Assert.All(questions, question => Assert.Equal("""{"ask":"is it spam"}""", question.Instructions));
+        Assert.All(questions, question => Assert.Equal("""{"ask":"is it spam"}""", Text(question.Instructions)));
 
         // The loss: the instructions come back as text, so the provider no longer knows they were JSON.
         var back = DecisionMapper.ToMinosDefinition(questions);
@@ -101,7 +101,7 @@ public sealed class DecisionMapperQuestionTests
 
         var noul = Assert.IsType<BinaryDecisionQuestion>(Success(DecisionMapper.ToUpstreamQuestions(definition, Provider))[0]);
 
-        Assert.Equal(("""{"yes":1}""", "[0]"), (noul.TrueDescription, noul.FalseDescription));
+        Assert.Equal(("""{"yes":1}""", "[0]"), (Text(noul.TrueDescription), Text(noul.FalseDescription)));
     }
 
     [Fact]
@@ -114,22 +114,24 @@ public sealed class DecisionMapperQuestionTests
 
         var questions = Success(DecisionMapper.ToUpstreamQuestions(definition, Provider));
 
-        Assert.Equal("""{"means":"money"}""", Assert.IsType<ChoiceDecisionQuestion>(questions[0]).Candidates[0].Description);
-        Assert.Equal("""{"means":"money"}""", Assert.IsType<ScoreDecisionQuestion>(questions[1]).Levels[0].Description);
+        Assert.Equal("""{"means":"money"}""", Text(Assert.IsType<ChoiceDecisionQuestion>(questions[0]).Candidates[0].Description));
+        Assert.Equal("""{"means":"money"}""", Text(Assert.IsType<ScoreDecisionQuestion>(questions[1]).Levels[0].Description));
     }
 
     [Fact]
-    public void ANoulWithBlankInstructions_AndBothDescriptions_IsSent()
+    public void ANoulWithBlankInstructions_AndBothDescriptions_IsSent_WithNoInstructions()
     {
         var definition = new QuestionSetDefinition(QuestionDefinition.Noul("spam", " ", "Spam", "Not spam"));
 
         var noul = Assert.IsType<BinaryDecisionQuestion>(Success(DecisionMapper.ToUpstreamQuestions(definition, Provider))[0]);
 
-        Assert.Equal((" ", "Spam", "Not spam"), (noul.Instructions, noul.TrueDescription, noul.FalseDescription));
+        // Upstream keeps no white-space-only text: blank instructions are an empty content list.
+        Assert.Empty(noul.Instructions);
+        Assert.Equal(("Spam", "Not spam"), (Text(noul.TrueDescription), Text(noul.FalseDescription)));
     }
 
     [Fact]
-    public void BlankChoiceAndScoreInstructions_AreSent_AsUpstreamAcceptsThem()
+    public void BlankChoiceAndScoreInstructions_AreSent_AsNoInstructions()
     {
         var definition = new QuestionSetDefinition(
             QuestionDefinition.Choice("team", "", new OptionDefinition("a", "A")),
@@ -137,7 +139,7 @@ public sealed class DecisionMapperQuestionTests
 
         var questions = Success(DecisionMapper.ToUpstreamQuestions(definition, Provider));
 
-        Assert.Equal(["", " "], questions.Select(q => q.Instructions));
+        Assert.All(questions, q => Assert.Empty(q.Instructions));
     }
 
     // ---- The refusals before sending ----
@@ -254,21 +256,31 @@ public sealed class DecisionMapperQuestionTests
     }
 
     [Fact]
-    public void Images_AreUnsupported_WithASetLevelFailure()
+    public void Images_AreSentAsDataContents_InOrder()
     {
         var definition = new QuestionSetDefinition(QuestionDefinition.Noul("spam", "Is it spam?"));
-        var request = new MinosRequest(definition, "state") { Images = [DecisionImage.FromBytes(new byte[] { 1, 2, 3 }, "image/png")] };
+        var request = new MinosRequest(definition, "state")
+        {
+            Images = [DecisionImage.FromBytes(new byte[] { 1, 2, 3 }, "image/png"), DecisionImage.FromBytes(new byte[] { 4 }, "image/jpeg")],
+        };
 
-        var result = DecisionMapper.ToUpstream(request, Provider);
+        var call = Success(DecisionMapper.ToUpstream(request, Provider));
 
-        Assert.True(result.IsFailure);
-        var failure = Assert.Single(result.Error.Failures);
-        Assert.Equal(("MIN206", null), (failure.Rule, failure.QuestionKey));
-        Assert.Equal(DecisionErrorKind.Unsupported, result.Error.Kind);
+        Assert.Equal(
+            [("image/png", new byte[] { 1, 2, 3 }), ("image/jpeg", new byte[] { 4 })],
+            call.Request.Contents.Select(c => Assert.IsType<DataContent>(c)).Select(d => (d.MediaType, d.Data.ToArray())));
     }
 
     [Fact]
-    public void EveryProblem_IsOneFailure_ImagesFirst_ThenInQuestionOrder_AndTheMessageIsTheFirsts()
+    public void ARequestWithoutImages_HasNoContents()
+    {
+        var request = new MinosRequest(new QuestionSetDefinition(QuestionDefinition.Noul("spam", "Is it spam?")), "state");
+
+        Assert.Empty(Success(DecisionMapper.ToUpstream(request, Provider)).Request.Contents);
+    }
+
+    [Fact]
+    public void EveryProblem_IsOneFailure_InQuestionOrder_AndTheMessageIsTheFirsts()
     {
         var definition = new QuestionSetDefinition(
             QuestionDefinition.Score(" ", Secret, Secret.Trim() + " ", "x"),
@@ -281,7 +293,7 @@ public sealed class DecisionMapperQuestionTests
 
         Assert.True(result.IsFailure);
         Assert.Equal(
-            [("MIN206", null), ("MIN207", " "), ("MIN209", "spam"), ("MIN205", "team"), ("MIN207", "team"), ("MIN208", "team"), ("MIN210", "level")],
+            [("MIN207", " "), ("MIN209", "spam"), ("MIN205", "team"), ("MIN207", "team"), ("MIN208", "team"), ("MIN210", "level")],
             result.Error.Failures.Select(Pair));
         Assert.Equal(result.Error.Failures[0].Message, result.Error.Message);
         Assert.All(result.Error.Failures, failure =>
@@ -301,8 +313,8 @@ public sealed class DecisionMapperQuestionTests
 
         var call = Success(DecisionMapper.ToUpstream(request, Provider));
 
-        Assert.Equal(JsonValueKind.String, call.Request.State.ValueKind);
-        Assert.Equal("Buy now \"cheap\"", call.Request.State.GetString());
+        Assert.Equal(JsonValueKind.String, call.Request.State?.ValueKind);
+        Assert.Equal("Buy now \"cheap\"", call.Request.State?.GetString());
         Assert.Equal("m-1", call.Options.ModelId);
         Assert.Null(call.Options.AdditionalProperties);
         Assert.Equal("spam", Assert.Single(call.Request.Questions).Id);
@@ -319,7 +331,7 @@ public sealed class DecisionMapperQuestionTests
         var call = Success(DecisionMapper.ToUpstream(request, Provider));
 
         using var expected = JsonDocument.Parse(json);
-        Assert.True(JsonElement.DeepEquals(expected.RootElement, call.Request.State));
+        Assert.True(JsonElement.DeepEquals(expected.RootElement, call.Request.State!.Value));
         Assert.Null(call.Options.ModelId);
     }
 
@@ -379,8 +391,8 @@ public sealed class DecisionMapperQuestionTests
         [
             new BinaryDecisionQuestion("urgent", "Is it urgent?", "Today", "Can wait"),
             new BinaryDecisionQuestion("plain", "Is it plain?"),
-            new ChoiceDecisionQuestion("team", "Which team?", [new DecisionCandidate("billing", "Payments"), new DecisionCandidate("tech", "Bugs")]),
-            new ScoreDecisionQuestion("priority", "How soon?", [new DecisionScoreLevel("low", "Later"), new DecisionScoreLevel("high", "Today")]),
+            new ChoiceDecisionQuestion("team", [new DecisionCandidate("billing", "Payments"), new DecisionCandidate("tech", "Bugs")], "Which team?"),
+            new ScoreDecisionQuestion("priority", [new DecisionScoreLevel("low", "Later"), new DecisionScoreLevel("high", "Today")], "How soon?"),
         ];
 
         var definition = DecisionMapper.ToMinosDefinition(questions);
@@ -396,7 +408,7 @@ public sealed class DecisionMapperQuestionTests
     [Fact]
     public void UpstreamScoreLevelIds_AreNotInTheMinosDefinition_TheLevelsKeepTheirOrder()
     {
-        var score = new ScoreDecisionQuestion("priority", "How soon?", [new DecisionScoreLevel("low", "Later"), new DecisionScoreLevel("high", "Today")]);
+        var score = new ScoreDecisionQuestion("priority", [new DecisionScoreLevel("low", "Later"), new DecisionScoreLevel("high", "Today")], "How soon?");
 
         var question = DecisionMapper.ToMinosDefinition([score]).Questions[0];
 
@@ -408,7 +420,7 @@ public sealed class DecisionMapperQuestionTests
     [Fact]
     public void ABinaryQuestionWithoutInstructions_BecomesANoulWithEmptyTextInstructions()
     {
-        var binary = new BinaryDecisionQuestion("spam", null, "Spam", "Not spam");
+        var binary = new BinaryDecisionQuestion("spam", (string?)null, "Spam", "Not spam");
 
         var noul = DecisionMapper.ToMinosDefinition([binary]).Questions[0];
 
@@ -420,7 +432,7 @@ public sealed class DecisionMapperQuestionTests
     [Fact]
     public void UpstreamDescriptions_BecomeTextCriteria_EvenWhenTheyLookLikeJson()
     {
-        var choice = new ChoiceDecisionQuestion("team", """{"ask":1}""", [new DecisionCandidate("a", """{"means":"money"}""")]);
+        var choice = new ChoiceDecisionQuestion("team", [new DecisionCandidate("a", """{"means":"money"}""")], """{"ask":1}""");
 
         var question = DecisionMapper.ToMinosDefinition([choice]).Questions[0];
 
@@ -430,10 +442,75 @@ public sealed class DecisionMapperQuestionTests
     }
 
     [Fact]
+    public void MultipleTextContents_AreJoinedWithNothingBetween()
+    {
+        var binary = new BinaryDecisionQuestion("spam", [new TextContent("Is it "), new TextContent("spam?")]);
+
+        var noul = DecisionMapper.ToMinosDefinition([binary]).Questions[0];
+
+        Assert.Equal("Is it spam?", noul.Instructions.ToString());
+    }
+
+    [Fact]
+    public void NonTextInstructionsOrDescriptions_ThrowUnsupported()
+    {
+        var image = new DataContent(new byte[] { 1 }, "image/png");
+        DecisionQuestion[] questions =
+        [
+            new BinaryDecisionQuestion("spam", [new TextContent("Is it spam?"), image]),
+            new ChoiceDecisionQuestion("team", [new DecisionCandidate("a", [image])], (IList<AIContent>?)null),
+            new ScoreDecisionQuestion("level", [new DecisionScoreLevel("low", "Low"), new DecisionScoreLevel("high", [image])], (IList<AIContent>?)null),
+        ];
+
+        Assert.All(questions, question =>
+        {
+            var exception = Assert.Throws<MinosDecisionException>(() => DecisionMapper.ToMinosDefinition([question]));
+            Assert.Equal(DecisionErrorKind.Unsupported, exception.Error?.Kind);
+        });
+    }
+
+    [Fact]
+    public void ImageContents_BecomeMinosImages_InOrder()
+    {
+        var upstream = new UpstreamRequest([new BinaryDecisionQuestion("spam", "Is it spam?")])
+        {
+            State = TypeInfoHelper.Text("state"),
+            Contents = [new DataContent(new byte[] { 1, 2 }, "image/png"), new DataContent(new byte[] { 3 }, "image/gif")],
+        };
+
+        var request = DecisionMapper.ToMinos(upstream, options: null);
+
+        Assert.Equal([("image/png", new byte[] { 1, 2 }), ("image/gif", new byte[] { 3 })], request.Images.Select(i => (i.MediaType, i.Data.ToArray())));
+    }
+
+    public static TheoryData<AIContent> ContentsMinosCannotHold => new()
+    {
+        new TextContent("more state"),
+        new UriContent(new Uri("https://example.com/a.png"), "image/png"),
+        new DataContent(new byte[] { 1 }, "image/bmp"),
+        new DataContent(new byte[] { 1 }, "application/pdf"),
+    };
+
+    [Theory]
+    [MemberData(nameof(ContentsMinosCannotHold))]
+    public void ContentsThatAreNotInlineImages_ThrowUnsupported(AIContent content)
+    {
+        var upstream = new UpstreamRequest([new BinaryDecisionQuestion("spam", "Is it spam?")])
+        {
+            State = TypeInfoHelper.Text("state"),
+            Contents = [content],
+        };
+
+        var exception = Assert.Throws<MinosDecisionException>(() => DecisionMapper.ToMinos(upstream, options: null));
+
+        Assert.Equal(DecisionErrorKind.Unsupported, exception.Error?.Kind);
+    }
+
+    [Fact]
     public void AnUpstreamRequest_BecomesAMinosRequest_WithTheModelAndNoRetryAttempt()
     {
         using var state = JsonDocument.Parse("""{"subject":"hi"}""");
-        var upstream = new UpstreamRequest(state.RootElement, [new BinaryDecisionQuestion("spam", "Is it spam?")]);
+        var upstream = new UpstreamRequest([new BinaryDecisionQuestion("spam", "Is it spam?")]) { State = state.RootElement };
 
         var request = DecisionMapper.ToMinos(upstream, new DecisionOptions { ModelId = "m-1" });
 
@@ -461,17 +538,29 @@ public sealed class DecisionMapperQuestionTests
     [InlineData("true")]
     [InlineData("false")]
     [InlineData("null")]
-    public void AStateMinosCannotHold_ThrowsANonTransientClientException_WithoutTheState(string json)
+    public void AStateMinosCannotHold_ThrowsAValidationError_WithoutTheState(string json)
     {
         using var state = JsonDocument.Parse(json);
 
-        var exception = Assert.Throws<DecisionClientException>(() => DecisionMapper.ToMinosState(state.RootElement));
+        var exception = Assert.Throws<MinosDecisionException>(() => DecisionMapper.ToMinosState(state.RootElement));
 
-        Assert.False(exception.IsTransient);
+        Assert.Equal(DecisionErrorKind.Validation, exception.Error?.Kind);
         Assert.DoesNotContain(json, exception.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void NoState_ThrowsAValidationError()
+    {
+        var exception = Assert.Throws<MinosDecisionException>(() => DecisionMapper.ToMinosState(null));
+
+        Assert.Equal(DecisionErrorKind.Validation, exception.Error?.Kind);
+    }
+
     // ---- Helpers ----
+
+    // The text of upstream contents, joined as the mapper joins them; null for no contents.
+    private static string? Text(IList<AIContent>? contents)
+        => contents is null ? null : string.Concat(contents.Select(c => Assert.IsType<TextContent>(c).Text));
 
     private static T Success<T>(ZeroAlloc.Results.Result<T, DecisionError> result)
     {

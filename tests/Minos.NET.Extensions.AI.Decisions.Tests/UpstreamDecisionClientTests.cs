@@ -1,5 +1,7 @@
+using System.ClientModel;
 using System.Text.Json;
 using Microsoft.Extensions.AI;
+using Minos.Extensions.AI.Tests;
 using MinosMetadata = Minos.DecisionClientMetadata;
 using MinosRequest = Minos.DecisionRequest;
 using UpstreamClient = Microsoft.Extensions.AI.IDecisionClient;
@@ -34,8 +36,9 @@ public sealed class UpstreamDecisionClientTests
 
         Assert.True(result.IsSuccess);
         var sent = Assert.Single(upstream.Requests);
-        Assert.Equal(JsonValueKind.String, sent.Request.State.ValueKind);
-        Assert.Equal("ticket text", sent.Request.State.GetString());
+        Assert.Equal(JsonValueKind.String, sent.Request.State?.ValueKind);
+        Assert.Equal("ticket text", sent.Request.State?.GetString());
+        Assert.Empty(sent.Request.Contents);
         Assert.Equal("model-a", sent.Options?.ModelId);
         Assert.Null(sent.Options?.AdditionalProperties);
         Assert.Null(sent.Options?.RawRepresentationFactory);
@@ -44,7 +47,7 @@ public sealed class UpstreamDecisionClientTests
             [("urgent", DecisionKind.Binary), ("team", DecisionKind.Choice), ("priority", DecisionKind.Score)],
             sent.Request.Questions.Select(q => (q.Id, q.Kind)));
         var choice = Assert.IsType<ChoiceDecisionQuestion>(sent.Request.Questions[1]);
-        Assert.Equal([("billing", "Payments"), ("tech", "tech")], choice.Candidates.Select(c => (c.Id, c.Description)));
+        Assert.Equal([("billing", "Payments"), ("tech", "tech")], choice.Candidates.Select(c => (c.Id, Assert.IsType<TextContent>(Assert.Single(c.Description)).Text)));
         var score = Assert.IsType<ScoreDecisionQuestion>(sent.Request.Questions[2]);
         Assert.Equal(["0", "1"], score.Levels.Select(l => l.Id));
     }
@@ -60,7 +63,7 @@ public sealed class UpstreamDecisionClientTests
 
         Assert.True(result.IsSuccess);
         var sent = Assert.Single(upstream.Requests);
-        Assert.True(JsonElement.DeepEquals(json.RootElement, sent.Request.State));
+        Assert.True(JsonElement.DeepEquals(json.RootElement, sent.Request.State!.Value));
         Assert.Null(sent.Options?.ModelId);
     }
 
@@ -84,14 +87,16 @@ public sealed class UpstreamDecisionClientTests
         using var upstream = new FakeUpstreamClient
         {
             Respond = (request, _) => new UpstreamResponse(
-                request,
                 [
                     new BinaryDecisionAnswer("urgent", 0.8),
                     new ChoiceDecisionAnswer("team", "tech", [new("billing", 0.3), new("tech", 0.7)]),
                     new ScoreDecisionAnswer("priority", 0.75, [new("0", 0.25), new("1", 0.75)]),
-                ],
-                new DecisionProvenance("prov", new Uri("https://example.com"), "model-b", "resp-1"),
-                new UsageDetails { InputTokenCount = 12, OutputTokenCount = 3, TotalTokenCount = 15 }),
+                ])
+            {
+                ModelId = "model-b",
+                Usage = new UsageDetails { InputTokenCount = 12, OutputTokenCount = 3, TotalTokenCount = 15 },
+                AdditionalProperties = new() { ["minos.responseId"] = "resp-1" },
+            },
         };
         using var client = new UpstreamDecisionClient(upstream);
         var request = new MinosRequest(Definition, "s");
@@ -113,7 +118,7 @@ public sealed class UpstreamDecisionClientTests
     }
 
     [Fact]
-    public async Task ATokenCountAboveIntMaxValue_IsLeftEmpty_AndNoUsageOrProvenance_IsNull()
+    public async Task ATokenCountAboveIntMaxValue_IsLeftEmpty_AndNoUsageModelOrId_IsNull()
     {
         using var upstream = new FakeUpstreamClient
         {
@@ -134,8 +139,9 @@ public sealed class UpstreamDecisionClientTests
     [Fact]
     public async Task TheMinosResponseKeys_AreReadBack_AsValuesAndAsJson()
     {
-        var properties = new Dictionary<string, object?>
+        var properties = new AdditionalPropertiesDictionary
         {
+            ["minos.responseId"] = "resp-a",
             ["minos.upstreamProvider"] = "host-a",
             ["minos.cost"] = 0.25,
             ["minos.isCached"] = true,
@@ -147,14 +153,14 @@ public sealed class UpstreamDecisionClientTests
 
         var response = (await client.EvaluateAsync(new MinosRequest(Definition, "s"))).Value;
 
-        Assert.Equal("host-a", response.UpstreamProvider);
+        Assert.Equal(("resp-a", "host-a"), (response.Id, response.UpstreamProvider));
         Assert.Equal(new DecisionUsage { Cost = 0.25 }, response.Usage);
         Assert.True(response.IsCached);
         Assert.Null(response.Path);
 
         // After a JSON round trip the values are JsonElements.
         var json = JsonSerializer.SerializeToElement(new Dictionary<string, object?> { ["minos.upstreamProvider"] = "host-b", ["minos.cost"] = 1.5, ["minos.isCached"] = false });
-        var asJson = json.EnumerateObject().ToDictionary(p => p.Name, p => (object?)p.Value.Clone());
+        var asJson = new AdditionalPropertiesDictionary(json.EnumerateObject().ToDictionary(p => p.Name, p => (object?)p.Value.Clone()));
         upstream.Respond = (request, _) => FakeUpstreamClient.Answer(request, usage: new UsageDetails { InputTokenCount = 2 }, properties: asJson);
 
         response = (await client.EvaluateAsync(new MinosRequest(Definition, "s"))).Value;
@@ -170,10 +176,11 @@ public sealed class UpstreamDecisionClientTests
     [InlineData("minos.cost", 2)]
     [InlineData("minos.isCached", 3)]
     [InlineData("minos.upstreamProvider", 4)]
+    [InlineData("minos.responseId", 0)]
     public async Task AMalformedMinosResponseKey_IsAnInvalidResponse_NamingTheKeyButNotTheValue(string key, int value)
     {
         object?[] values = [42, "cheap", -1.0, "yes", null];
-        var properties = new Dictionary<string, object?> { [key] = values[value] };
+        var properties = new AdditionalPropertiesDictionary { [key] = values[value] };
         using var upstream = new FakeUpstreamClient { Respond = (request, _) => FakeUpstreamClient.Answer(request, properties: properties) };
         using var client = new UpstreamDecisionClient(upstream);
 
@@ -189,14 +196,13 @@ public sealed class UpstreamDecisionClientTests
     [Fact]
     public async Task AnAnswerTheMapperRejects_IsAnInvalidResponse()
     {
-        var properties = new Dictionary<string, object?> { ["minos.confidence"] = 3.0 };
+        var properties = new AdditionalPropertiesDictionary { ["minos.confidence"] = 3.0 };
         using var upstream = new FakeUpstreamClient
         {
             Respond = (request, _) => new UpstreamResponse(
-                request,
                 [
                     new BinaryDecisionAnswer("urgent", 0.8),
-                    new ChoiceDecisionAnswer("team", "tech", [new("billing", 0.3), new("tech", 0.7)], additionalProperties: properties),
+                    new ChoiceDecisionAnswer("team", "tech", [new("billing", 0.3), new("tech", 0.7)]) { AdditionalProperties = properties },
                     new ScoreDecisionAnswer("priority", 0.75, [new("0", 0.25), new("1", 0.75)]),
                 ]),
         };
@@ -209,12 +215,32 @@ public sealed class UpstreamDecisionClientTests
 
     // ---- Response validation ----
 
-    [Fact]
-    public async Task AResponseForADifferentState_IsAnInvalidResponse()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task AResponseThatDoesNotAnswerEachQuestionOnce_IsAnInvalidResponse(int change)
     {
         using var upstream = new FakeUpstreamClient
         {
-            Respond = (request, _) => FakeUpstreamClient.Answer(new UpstreamRequest(JsonSerializer.SerializeToElement("other"), request.Questions)),
+            Respond = (request, _) =>
+            {
+                var answers = FakeUpstreamClient.Answer(request).Answers.ToList();
+                switch (change)
+                {
+                    case 0:
+                        answers.RemoveAt(2);
+                        break;
+                    case 1:
+                        answers[2] = new BinaryDecisionAnswer("other", 0.5);
+                        break;
+                    default:
+                        answers[1] = answers[0];
+                        break;
+                }
+
+                return new UpstreamResponse(answers);
+            },
         };
         using var client = new UpstreamDecisionClient(upstream);
 
@@ -225,58 +251,39 @@ public sealed class UpstreamDecisionClientTests
         Assert.Null(error.StatusCode);
     }
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    [InlineData(2)]
-    [InlineData(3)]
-    [InlineData(4)]
-    public async Task AResponseForDifferentQuestions_IsAnInvalidResponse(int change)
+    [Fact]
+    public async Task AnswersInAnotherOrder_AreAccepted()
+    {
+        using var upstream = new FakeUpstreamClient
+        {
+            Respond = (request, _) => new UpstreamResponse([.. FakeUpstreamClient.Answer(request).Answers.Reverse()]),
+        };
+        using var client = new UpstreamDecisionClient(upstream);
+
+        var response = (await client.EvaluateAsync(new MinosRequest(Definition, "s"))).Value;
+
+        Assert.Equal(["urgent", "team", "priority"], Enumerable.Range(0, response.Answers.Count).Select(i => response.Answers[i].Key));
+    }
+
+    [Fact]
+    public async Task AnUnansweredQuestion_IsARefusal_NamingIt()
     {
         using var upstream = new FakeUpstreamClient
         {
             Respond = (request, _) =>
             {
-                var questions = request.Questions.ToArray();
-                switch (change)
-                {
-                    case 0:
-                        questions[0] = new BinaryDecisionQuestion("urgent", "Is it really urgent?");
-                        break;
-                    case 1:
-                        questions[0] = new BinaryDecisionQuestion("urgent", "Is it urgent?", "Yes", "No");
-                        break;
-                    case 2:
-                        questions[1] = new ChoiceDecisionQuestion("team", "Which team?", [new("billing", "Payments"), new("tech", "Bugs")]);
-                        break;
-                    case 3:
-                        questions[2] = new ScoreDecisionQuestion("priority", "How soon?", [new("0", "Later"), new("1", "Now")]);
-                        break;
-                    default:
-                        questions = questions[..2];
-                        break;
-                }
-
-                return FakeUpstreamClient.Answer(new UpstreamRequest(request.State, questions));
+                var answers = FakeUpstreamClient.Answer(request).Answers.ToList();
+                answers[1] = new UnansweredDecisionAnswer("team", DecisionKind.Choice) { Reason = DecisionUnansweredReason.Refusal };
+                return new UpstreamResponse(answers);
             },
         };
         using var client = new UpstreamDecisionClient(upstream);
 
-        var error = (await client.EvaluateAsync(new MinosRequest(Definition, "s"))).Error;
+        var error = (await client.EvaluateAsync(new MinosRequest(Definition, Secret))).Error;
 
-        Assert.Equal(DecisionErrorKind.InvalidResponse, error.Kind);
-    }
-
-    [Fact]
-    public async Task AnEquivalentButNewRequest_IsAccepted()
-    {
-        using var upstream = new FakeUpstreamClient
-        {
-            Respond = (request, _) => FakeUpstreamClient.Answer(new UpstreamRequest(request.State.Clone(), [.. request.Questions])),
-        };
-        using var client = new UpstreamDecisionClient(upstream);
-
-        Assert.True((await client.EvaluateAsync(new MinosRequest(Definition, "s"))).IsSuccess);
+        Assert.Equal(DecisionErrorKind.Refused, error.Kind);
+        Assert.Equal(("refusal", "team"), Assert.Single(error.Failures.Select(f => (f.Rule, f.QuestionKey))));
+        Assert.DoesNotContain(Secret, error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -293,20 +300,14 @@ public sealed class UpstreamDecisionClientTests
     // ---- Errors ----
 
     [Theory]
-    [InlineData(0, DecisionErrorKind.InvalidResponse)]
-    [InlineData(1, DecisionErrorKind.Server)]
-    [InlineData(2, DecisionErrorKind.Http)]
-    [InlineData(3, DecisionErrorKind.Http)]
-    [InlineData(4, DecisionErrorKind.Http)]
-    public async Task AnUpstreamException_BecomesADecisionError_WithItsMessageAndTheException(int which, DecisionErrorKind kind)
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task AnUpstreamException_BecomesAnHttpError_WithItsMessageAndTheException(int which)
     {
         Exception[] exceptions =
         [
-            new DecisionProtocolException("Choice probabilities must sum to 1."),
-            new DecisionClientException("The provider is overloaded.", isTransient: true),
-            new DecisionClientException("The provider rejected the key.", isTransient: false),
             new InvalidOperationException("Something broke."),
-            new OperationCanceledException("A time-out the caller did not ask for."),
+            new OperationCanceledException("A cancellation the caller did not ask for."),
         ];
         var thrown = exceptions[which];
         using var upstream = new FakeUpstreamClient { Respond = (_, _) => throw thrown };
@@ -314,7 +315,7 @@ public sealed class UpstreamDecisionClientTests
 
         var error = (await client.EvaluateAsync(new MinosRequest(Definition, Secret))).Error;
 
-        Assert.Equal(kind, error.Kind);
+        Assert.Equal(DecisionErrorKind.Http, error.Kind);
         Assert.Equal(thrown.Message, error.Message);
         Assert.Same(thrown, error.Exception);
         Assert.Null(error.StatusCode);
@@ -326,15 +327,113 @@ public sealed class UpstreamDecisionClientTests
         Assert.DoesNotContain(Secret, error.ToString(), StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task AnExceptionThrownSynchronously_IsMappedTheSameWay()
+    [Theory]
+    [InlineData(400, DecisionErrorKind.Validation)]
+    [InlineData(401, DecisionErrorKind.Unauthorized)]
+    [InlineData(403, DecisionErrorKind.Unauthorized)]
+    [InlineData(404, DecisionErrorKind.Http)]
+    [InlineData(408, DecisionErrorKind.Http)]
+    [InlineData(422, DecisionErrorKind.Validation)]
+    [InlineData(429, DecisionErrorKind.RateLimited)]
+    [InlineData(500, DecisionErrorKind.Server)]
+    [InlineData(503, DecisionErrorKind.Overloaded)]
+    [InlineData(529, DecisionErrorKind.Overloaded)]
+    public async Task AnHttpRequestExceptionWithAStatus_TakesTheKindANativeClientGivesIt(int status, DecisionErrorKind kind)
     {
-        using var upstream = new FakeUpstreamClient { ThrowSynchronously = new DecisionClientException("down", isTransient: true) };
+        var thrown = new HttpRequestException("The provider failed.", null, (System.Net.HttpStatusCode)status);
+        using var upstream = new FakeUpstreamClient { Respond = (_, _) => throw thrown };
         using var client = new UpstreamDecisionClient(upstream);
 
         var error = (await client.EvaluateAsync(new MinosRequest(Definition, "s"))).Error;
 
-        Assert.Equal(DecisionErrorKind.Server, error.Kind);
+        Assert.Equal((kind, (int?)status), (error.Kind, error.StatusCode));
+        Assert.Same(thrown, error.Exception);
+    }
+
+    [Theory]
+    [InlineData(0, DecisionErrorKind.Network)]
+    [InlineData(1, DecisionErrorKind.Network)]
+    [InlineData(2, DecisionErrorKind.Timeout)]
+    [InlineData(3, DecisionErrorKind.Timeout)]
+    [InlineData(4, DecisionErrorKind.Timeout)]
+    public async Task ANetworkFailureOrATimeout_TakesItsKind_WithTheAdaptersOwnMessage(int which, DecisionErrorKind kind)
+    {
+        Exception[] exceptions =
+        [
+            new HttpRequestException("The connection to " + Secret + " was reset."),
+            new ClientResultException("Connection refused.", response: null, new HttpRequestException("Connection refused.")),
+            new TimeoutException("Timed out."),
+            new OperationCanceledException("Timed out.", new TimeoutException()),
+            new ClientResultException("Timed out.", response: null, new TimeoutException()),
+        ];
+        var thrown = exceptions[which];
+        using var upstream = new FakeUpstreamClient { Respond = (_, _) => throw thrown };
+        using var client = new UpstreamDecisionClient(upstream);
+
+        var error = (await client.EvaluateAsync(new MinosRequest(Definition, "s"))).Error;
+
+        Assert.Equal(kind, error.Kind);
+        Assert.Null(error.StatusCode);
+        Assert.Same(thrown, error.Exception);
+        Assert.DoesNotContain(Secret, error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(400, DecisionErrorKind.Validation)]
+    [InlineData(401, DecisionErrorKind.Unauthorized)]
+    [InlineData(404, DecisionErrorKind.Http)]
+    [InlineData(429, DecisionErrorKind.RateLimited)]
+    [InlineData(500, DecisionErrorKind.Server)]
+    [InlineData(503, DecisionErrorKind.Overloaded)]
+    public async Task AnOpenAiSdkClientResultException_TakesTheKindOfItsStatus(int status, DecisionErrorKind kind)
+    {
+        var thrown = FakePipelineResponse.Exception(status, "The provider failed for " + Secret + ".");
+        using var upstream = new FakeUpstreamClient { Respond = (_, _) => throw thrown };
+        using var client = new UpstreamDecisionClient(upstream);
+
+        var error = (await client.EvaluateAsync(new MinosRequest(Definition, "s"))).Error;
+
+        Assert.Equal((kind, (int?)status), (error.Kind, error.StatusCode));
+        Assert.Same(thrown, error.Exception);
+        Assert.DoesNotContain(Secret, error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AnOpenAiSdkRateLimit_IsTransient_WithItsRetryAfterAndRequestId()
+    {
+        var thrown = FakePipelineResponse.Exception(429, headers: [("Retry-After", "7"), ("x-request-id", "req_1")]);
+        using var upstream = new FakeUpstreamClient { Respond = (_, _) => throw thrown };
+        using var client = new UpstreamDecisionClient(upstream);
+
+        var error = (await client.EvaluateAsync(new MinosRequest(Definition, "s"))).Error;
+
+        Assert.Equal(DecisionErrorKind.RateLimited, error.Kind);
+        Assert.Equal(TimeSpan.FromSeconds(7), error.RetryAfter);
+        Assert.Equal("req_1", error.RequestId);
+        Assert.True(DecisionRetryOptions.IsTransient(error));
+    }
+
+    [Fact]
+    public async Task AMinosDecisionException_BecomesTheErrorItCarries()
+    {
+        var carried = new DecisionError(DecisionErrorKind.RateLimited, "Slow down.") { StatusCode = 429, RetryAfter = TimeSpan.FromSeconds(3) };
+        using var upstream = new FakeUpstreamClient { Respond = (_, _) => throw new MinosDecisionException(carried) };
+        using var client = new UpstreamDecisionClient(upstream);
+
+        var error = (await client.EvaluateAsync(new MinosRequest(Definition, "s"))).Error;
+
+        Assert.Same(carried, error);
+    }
+
+    [Fact]
+    public async Task AnExceptionThrownSynchronously_IsMappedTheSameWay()
+    {
+        using var upstream = new FakeUpstreamClient { ThrowSynchronously = new InvalidOperationException("down") };
+        using var client = new UpstreamDecisionClient(upstream);
+
+        var error = (await client.EvaluateAsync(new MinosRequest(Definition, "s"))).Error;
+
+        Assert.Equal(DecisionErrorKind.Http, error.Kind);
     }
 
     [Fact]
@@ -390,13 +489,13 @@ public sealed class UpstreamDecisionClientTests
     {
         using var upstream = new FakeUpstreamClient();
         using var client = new UpstreamDecisionClient(upstream);
-        var definition = new QuestionSetDefinition(QuestionDefinition.Noul("urgent", "Is it urgent?"), QuestionDefinition.Score("level", "How bad?", "Only"));
-        var request = new MinosRequest(definition, Secret) { Images = [DecisionImage.FromBytes(new byte[] { 1 }, "image/png")] };
+        var definition = new QuestionSetDefinition(QuestionDefinition.Score("other", "How bad?", "One"), QuestionDefinition.Score("level", "How bad?", "Only"));
+        var request = new MinosRequest(definition, Secret);
 
         var error = (await client.EvaluateAsync(request)).Error;
 
         Assert.Equal(DecisionErrorKind.Unsupported, error.Kind);
-        Assert.Equal([("MIN206", null), ("MIN210", "level")], error.Failures.Select(f => (f.Rule, f.QuestionKey)));
+        Assert.Equal([("MIN210", "other"), ("MIN210", "level")], error.Failures.Select(f => (f.Rule, f.QuestionKey)));
         Assert.Equal(error.Failures[0].Message, error.Message);
         Assert.All(error.Failures, f => Assert.DoesNotContain(Secret, f.Message, StringComparison.Ordinal));
         Assert.Empty(upstream.Requests);
@@ -418,7 +517,7 @@ public sealed class UpstreamDecisionClientTests
     }
 
     [Fact]
-    public async Task KindAndImageFailures_PrecedeThePageRefusals_AsInANativeClient()
+    public async Task KindFailures_PrecedeThePageRefusals_AsInANativeClient()
     {
         using var upstream = new FakeUpstreamClient { Metadata = new UpstreamMetadata(supportedKinds: [DecisionKind.Choice]) };
         using var client = new UpstreamDecisionClient(upstream);
@@ -428,9 +527,23 @@ public sealed class UpstreamDecisionClientTests
         var error = (await client.EvaluateAsync(request)).Error;
 
         Assert.Equal(
-            [("MIN201", "urgent"), ("MIN201", "level"), ("MIN206", null), ("MIN210", "level")],
+            [("MIN201", "urgent"), ("MIN201", "level"), ("MIN210", "level")],
             error.Failures.Select(f => (f.Rule, f.QuestionKey)));
         Assert.Empty(upstream.Requests);
+    }
+
+    [Fact]
+    public async Task Images_AreSentAsRequestContents()
+    {
+        using var upstream = new FakeUpstreamClient();
+        using var client = new UpstreamDecisionClient(upstream);
+        var request = new MinosRequest(Definition, "s") { Images = [DecisionImage.FromBytes(new byte[] { 9, 8 }, "image/webp")] };
+
+        Assert.True((await client.EvaluateAsync(request)).IsSuccess);
+
+        var image = Assert.IsType<DataContent>(Assert.Single(Assert.Single(upstream.Requests).Request.Contents));
+        Assert.Equal("image/webp", image.MediaType);
+        Assert.Equal(new byte[] { 9, 8 }, image.Data.ToArray());
     }
 
     [Fact]
@@ -535,7 +648,7 @@ public sealed class UpstreamDecisionClientTests
         Assert.Equal(QuestionKinds.Noul | QuestionKinds.Score, capabilities.QuestionKinds);
         Assert.Null(capabilities.MaxQuestions);
         Assert.Null(capabilities.MaxChoiceOptions);
-        Assert.False(capabilities.SupportsImages);
+        Assert.True(capabilities.SupportsImages);
         Assert.False(capabilities.SupportsModelListing);
         Assert.NotSame(capabilities, client.GetService<DecisionCapabilities>());
 
@@ -585,7 +698,7 @@ public sealed class UpstreamDecisionClientTests
 
         public int DisposeCount { get; private set; }
 
-        public static UpstreamResponse Answer(UpstreamRequest request, UsageDetails? usage = null, IReadOnlyDictionary<string, object?>? properties = null)
+        public static UpstreamResponse Answer(UpstreamRequest request, UsageDetails? usage = null, AdditionalPropertiesDictionary? properties = null)
         {
             var answers = request.Questions.Select(DecisionAnswer (q) => q switch
             {
@@ -594,10 +707,10 @@ public sealed class UpstreamDecisionClientTests
                 ScoreDecisionQuestion s => new ScoreDecisionAnswer(q.Id, 0, [.. s.Levels.Select((x, i) => new DecisionProbability(x.Id, i == 0 ? 1.0 : 0.0))]),
                 _ => throw new InvalidOperationException(),
             }).ToArray();
-            return new UpstreamResponse(request, answers, usage: usage, additionalProperties: properties);
+            return new UpstreamResponse(answers) { Usage = usage, AdditionalProperties = properties };
         }
 
-        public Task<UpstreamResponse> GetResponseAsync(UpstreamRequest request, DecisionOptions? options = null, CancellationToken cancellationToken = default)
+        public Task<UpstreamResponse> GetDecisionAsync(UpstreamRequest request, DecisionOptions? options = null, CancellationToken cancellationToken = default)
         {
             Requests.Add((request, options, cancellationToken));
             if (ThrowSynchronously is { } exception)

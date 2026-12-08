@@ -12,4 +12,11 @@ internal static class TypeInfoHelper
 #else
         (JsonTypeInfo<T>)options.GetTypeInfo(typeof(T));
 #endif
+
+    /// <summary>A JSON string state, as an upstream request carries text.</summary>
+    public static JsonElement Text(string text)
+    {
+        using var document = JsonDocument.Parse(JsonSerializer.Serialize(text, GetTypeInfo<string>(Microsoft.Extensions.AI.AIJsonUtilities.DefaultOptions)));
+        return document.RootElement.Clone();
+    }
 }
