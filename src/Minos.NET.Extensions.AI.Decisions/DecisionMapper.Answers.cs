@@ -17,7 +17,9 @@ namespace Minos.Extensions.AI.Decisions;
 /// see <see cref="ToUnansweredAnswers"/>.
 /// </para>
 /// <para>
-/// Upstream to Minos, for the Over upstream adapter: answers are paired with questions by id, in any order. The
+/// Upstream to Minos, for the Over upstream adapter: answers are paired with questions by id, in any order, and
+/// probabilities with options or levels by id, in any order; a distribution must cover every option or level, since a
+/// Minos answer holds one probability for each, though upstream allows a partial one. The
 /// <c>minos.</c> keys are read back when present, and otherwise the page's assumptions apply: the probability source is
 /// <see cref="ProbabilitySource.Model"/>; the confidence is the probability of the selected candidate, or of the most
 /// probable level for a Score; a Score's chosen level is the most probable level, the lower one on a tie; and the
@@ -246,8 +248,8 @@ internal static partial class DecisionMapper
     /// <param name="answer">The upstream answer, whose distribution upstream has already checked.</param>
     /// <param name="question">The Minos question it answers, whose option keys are the upstream candidate or level ids.</param>
     /// <returns>
-    /// The Minos answer; or <see cref="DecisionErrorKind.InvalidResponse"/> when the answer's id, kind or probability ids
-    /// do not match the question, or a <c>minos.</c> key holds a value that is not what the key defines. No message names
+    /// The Minos answer; or <see cref="DecisionErrorKind.InvalidResponse"/> when the answer's id or kind does not match the
+    /// question, its probability ids are not each of the question's option keys once, in any order, or a <c>minos.</c> key holds a value that is not what the key defines. No message names
     /// a value.
     /// </returns>
     internal static Result<QuestionAnswer, DecisionError> ToMinosAnswer(DecisionAnswer answer, QuestionDefinition question)
@@ -395,7 +397,8 @@ internal static partial class DecisionMapper
         return properties;
     }
 
-    // The values in option order, or null when the ids are not the question's option keys in that order.
+    // The values in option order, paired by id in any order, as upstream allows; null unless every option has one.
+    // Upstream also allows a partial distribution, but a Minos answer holds one probability per option.
     private static double[]? Probabilities(IReadOnlyList<DecisionProbability> probabilities, QuestionDefinition question)
     {
         var options = question.Options;
@@ -405,14 +408,16 @@ internal static partial class DecisionMapper
         }
 
         var values = new double[options.Count];
-        for (var i = 0; i < values.Length; i++)
+        foreach (var probability in probabilities)
         {
-            if (!string.Equals(probabilities[i].Id, options[i].Key, StringComparison.Ordinal))
+            // Upstream refuses duplicate ids, so with the counts equal every option is found exactly once.
+            var index = IndexOf(question, probability.Id);
+            if (index < 0)
             {
                 return null;
             }
 
-            values[i] = probabilities[i].Value;
+            values[index] = probability.Value;
         }
 
         return values;

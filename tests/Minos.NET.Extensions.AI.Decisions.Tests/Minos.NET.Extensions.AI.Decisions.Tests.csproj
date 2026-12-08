@@ -33,6 +33,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The OpenAI SDK's error response, as the bridge's tests build it, for the errors the adapter maps the same way. -->
+    <Compile Include="..\Minos.NET.Extensions.AI.Tests\FakePipelineResponse.cs" Link="Shared\FakePipelineResponse.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>

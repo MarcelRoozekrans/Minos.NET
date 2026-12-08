@@ -59,6 +59,9 @@
     <!-- The chat-client bridge checks capabilities and maps errors with the transport's internals, and its tests read them. -->
     <InternalsVisibleTo Include="Minos.NET.Extensions.AI" />
     <InternalsVisibleTo Include="Minos.NET.Extensions.AI.Tests" />
+    <!-- The decision adapters: ErrorBodies, RetryAfterHeader and RequestIdHeader for the ChatErrorMapper they link, and
+         DiagnosticIds for the rule ids of the QuestionFailures they return. -->
+    <InternalsVisibleTo Include="Minos.NET.Extensions.AI.Decisions" />
   </ItemGroup>
 
   <ItemGroup>

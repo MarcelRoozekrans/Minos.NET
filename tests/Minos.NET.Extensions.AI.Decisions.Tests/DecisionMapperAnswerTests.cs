@@ -351,8 +351,10 @@ public sealed class DecisionMapperAnswerTests
     {
         var wrongKind = DecisionMapper.ToMinosAnswer(new BinaryDecisionAnswer("team", 0.5), Definition.Questions[1]);
         var wrongId = DecisionMapper.ToMinosAnswer(new BinaryDecisionAnswer("other", 0.5), Definition.Questions[0]);
-        var wrongOrder = DecisionMapper.ToMinosAnswer(
-            new ChoiceDecisionAnswer("team", "tech", [new("tech", 0.6), new("billing", 0.3), new("sales", 0.1)]), Definition.Questions[1]);
+        var unknownOption = DecisionMapper.ToMinosAnswer(
+            new ChoiceDecisionAnswer("team", "tech", [new("tech", 0.6), new("billing", 0.3), new("support", 0.1)]), Definition.Questions[1]);
+        var partial = DecisionMapper.ToMinosAnswer(
+            new ChoiceDecisionAnswer("team", "tech", [new("tech", 0.6), new("billing", 0.3)]), Definition.Questions[1]);
         var wrongCount = DecisionMapper.ToMinosAnswers([new BinaryDecisionAnswer("urgent", 0.5)], Definition);
         var notSelectable = DecisionMapper.ToMinosAnswer(
             new ChoiceDecisionAnswer("team", "nobody", [new("billing", 0.6), new("tech", 0.3), new("sales", 0.1)]), Definition.Questions[1]);
@@ -363,14 +365,30 @@ public sealed class DecisionMapperAnswerTests
         Assert.Equal(DecisionErrorKind.InvalidResponse, wrongKind.Error.Kind);
         Assert.True(wrongId.IsFailure);
         Assert.Equal(DecisionErrorKind.InvalidResponse, wrongId.Error.Kind);
-        Assert.True(wrongOrder.IsFailure);
-        Assert.Equal(DecisionErrorKind.InvalidResponse, wrongOrder.Error.Kind);
+        Assert.True(unknownOption.IsFailure);
+        Assert.Equal(DecisionErrorKind.InvalidResponse, unknownOption.Error.Kind);
+        Assert.True(partial.IsFailure);
+        Assert.Equal(DecisionErrorKind.InvalidResponse, partial.Error.Kind);
         Assert.True(wrongCount.IsFailure);
         Assert.Equal(DecisionErrorKind.InvalidResponse, wrongCount.Error.Kind);
         Assert.True(notSelectable.IsFailure);
         Assert.Equal(DecisionErrorKind.InvalidResponse, notSelectable.Error.Kind);
         Assert.True(duplicate.IsFailure);
         Assert.Equal(DecisionErrorKind.InvalidResponse, duplicate.Error.Kind);
+    }
+
+    [Fact]
+    public void Probabilities_ArePairedWithOptionsAndLevelsById_InAnyOrder()
+    {
+        var choice = Success(DecisionMapper.ToMinosAnswer(
+            new ChoiceDecisionAnswer("team", "tech", [new("tech", 0.6), new("sales", 0.1), new("billing", 0.3)]), Definition.Questions[1]));
+        var score = Success(DecisionMapper.ToMinosAnswer(
+            new ScoreDecisionAnswer("priority", 2.5, [new("3", 0.6), new("1", 0.1), new("0", 0), new("2", 0.3)]), Definition.Questions[2]));
+
+        Assert.Equal([0.3, 0.6, 0.1], choice.Probabilities.ToArray());
+        Assert.Equal(1, choice.ChosenIndex);
+        Assert.Equal([0, 0.1, 0.3, 0.6], score.Probabilities.ToArray());
+        Assert.Equal(3, score.ChosenIndex);
     }
 
     [Fact]

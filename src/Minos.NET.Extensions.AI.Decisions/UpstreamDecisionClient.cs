@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using Microsoft.Extensions.AI;
 using Minos.Generator;
+using Minos.Transport;
 using ZeroAlloc.Results;
 using MinosClient = Minos.IDecisionClient;
 using MinosMetadata = Minos.DecisionClientMetadata;
@@ -193,18 +194,22 @@ public sealed class UpstreamDecisionClient : MinosClient
             // A Minos client wrapped both ways: its own error, unchanged.
             return Failure(exception.Error);
         }
-        catch (HttpRequestException exception)
+        catch (HttpRequestException exception) when (exception.StatusCode is { } status)
         {
-            var status = (int?)exception.StatusCode;
-            return Failure(new DecisionError(status is { } code ? KindOf(code) : DecisionErrorKind.Network, exception.Message)
+            // An HttpClient-based provider's error status: the kind as the HTTP providers map it.
+            var code = (int)status;
+            return Failure(new DecisionError(ErrorBodies.KindOf(code), ErrorBodies.GenericMessage(code))
             {
-                StatusCode = status,
+                StatusCode = code,
                 Exception = exception,
             });
         }
         catch (Exception exception)
         {
-            return Failure(new DecisionError(DecisionErrorKind.Http, exception.Message) { Exception = exception });
+            // The OpenAI SDK's ClientResultException with its status, Retry-After and request id; a network failure or a
+            // timeout; anything else is HTTP, since an upstream provider's failure has no kind of its own.
+            return Failure(ChatErrorMapper.Map(exception)
+                ?? new DecisionError(DecisionErrorKind.Http, exception.Message) { Exception = exception });
         }
 
         if (response is null)
@@ -263,17 +268,6 @@ public sealed class UpstreamDecisionClient : MinosClient
     }
 
     private static Result<MinosResponse, DecisionError> Failure(DecisionError error) => Result<MinosResponse, DecisionError>.Failure(error);
-
-    // Copied from Minos.Transport.ErrorBodies.KindOf in Minos.NET, which this project cannot see; keep the two the same.
-    private static DecisionErrorKind KindOf(int statusCode) => statusCode switch
-    {
-        401 or 403 => DecisionErrorKind.Unauthorized,
-        400 or 422 => DecisionErrorKind.Validation,
-        429 => DecisionErrorKind.RateLimited,
-        503 or 529 => DecisionErrorKind.Overloaded,
-        >= 500 => DecisionErrorKind.Server,
-        _ => DecisionErrorKind.Http,
-    };
 
     private static int? Narrow(long? count) => count is >= int.MinValue and <= int.MaxValue ? (int)count.Value : null;
 

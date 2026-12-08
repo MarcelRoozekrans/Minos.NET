@@ -1,5 +1,7 @@
+using System.ClientModel;
 using System.Text.Json;
 using Microsoft.Extensions.AI;
+using Minos.Extensions.AI.Tests;
 using MinosMetadata = Minos.DecisionClientMetadata;
 using MinosRequest = Minos.DecisionRequest;
 using UpstreamClient = Microsoft.Extensions.AI.IDecisionClient;
@@ -298,16 +300,14 @@ public sealed class UpstreamDecisionClientTests
     // ---- Errors ----
 
     [Theory]
-    [InlineData(0, DecisionErrorKind.Http)]
-    [InlineData(1, DecisionErrorKind.Network)]
-    [InlineData(2, DecisionErrorKind.Http)]
-    public async Task AnUpstreamException_BecomesADecisionError_WithItsMessageAndTheException(int which, DecisionErrorKind kind)
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task AnUpstreamException_BecomesAnHttpError_WithItsMessageAndTheException(int which)
     {
         Exception[] exceptions =
         [
             new InvalidOperationException("Something broke."),
-            new HttpRequestException("The connection was reset."),
-            new OperationCanceledException("A time-out the caller did not ask for."),
+            new OperationCanceledException("A cancellation the caller did not ask for."),
         ];
         var thrown = exceptions[which];
         using var upstream = new FakeUpstreamClient { Respond = (_, _) => throw thrown };
@@ -315,7 +315,7 @@ public sealed class UpstreamDecisionClientTests
 
         var error = (await client.EvaluateAsync(new MinosRequest(Definition, Secret))).Error;
 
-        Assert.Equal(kind, error.Kind);
+        Assert.Equal(DecisionErrorKind.Http, error.Kind);
         Assert.Equal(thrown.Message, error.Message);
         Assert.Same(thrown, error.Exception);
         Assert.Null(error.StatusCode);
@@ -348,6 +348,69 @@ public sealed class UpstreamDecisionClientTests
 
         Assert.Equal((kind, (int?)status), (error.Kind, error.StatusCode));
         Assert.Same(thrown, error.Exception);
+    }
+
+    [Theory]
+    [InlineData(0, DecisionErrorKind.Network)]
+    [InlineData(1, DecisionErrorKind.Network)]
+    [InlineData(2, DecisionErrorKind.Timeout)]
+    [InlineData(3, DecisionErrorKind.Timeout)]
+    [InlineData(4, DecisionErrorKind.Timeout)]
+    public async Task ANetworkFailureOrATimeout_TakesItsKind_WithTheAdaptersOwnMessage(int which, DecisionErrorKind kind)
+    {
+        Exception[] exceptions =
+        [
+            new HttpRequestException("The connection to " + Secret + " was reset."),
+            new ClientResultException("Connection refused.", response: null, new HttpRequestException("Connection refused.")),
+            new TimeoutException("Timed out."),
+            new OperationCanceledException("Timed out.", new TimeoutException()),
+            new ClientResultException("Timed out.", response: null, new TimeoutException()),
+        ];
+        var thrown = exceptions[which];
+        using var upstream = new FakeUpstreamClient { Respond = (_, _) => throw thrown };
+        using var client = new UpstreamDecisionClient(upstream);
+
+        var error = (await client.EvaluateAsync(new MinosRequest(Definition, "s"))).Error;
+
+        Assert.Equal(kind, error.Kind);
+        Assert.Null(error.StatusCode);
+        Assert.Same(thrown, error.Exception);
+        Assert.DoesNotContain(Secret, error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(400, DecisionErrorKind.Validation)]
+    [InlineData(401, DecisionErrorKind.Unauthorized)]
+    [InlineData(404, DecisionErrorKind.Http)]
+    [InlineData(429, DecisionErrorKind.RateLimited)]
+    [InlineData(500, DecisionErrorKind.Server)]
+    [InlineData(503, DecisionErrorKind.Overloaded)]
+    public async Task AnOpenAiSdkClientResultException_TakesTheKindOfItsStatus(int status, DecisionErrorKind kind)
+    {
+        var thrown = FakePipelineResponse.Exception(status, "The provider failed for " + Secret + ".");
+        using var upstream = new FakeUpstreamClient { Respond = (_, _) => throw thrown };
+        using var client = new UpstreamDecisionClient(upstream);
+
+        var error = (await client.EvaluateAsync(new MinosRequest(Definition, "s"))).Error;
+
+        Assert.Equal((kind, (int?)status), (error.Kind, error.StatusCode));
+        Assert.Same(thrown, error.Exception);
+        Assert.DoesNotContain(Secret, error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AnOpenAiSdkRateLimit_IsTransient_WithItsRetryAfterAndRequestId()
+    {
+        var thrown = FakePipelineResponse.Exception(429, headers: [("Retry-After", "7"), ("x-request-id", "req_1")]);
+        using var upstream = new FakeUpstreamClient { Respond = (_, _) => throw thrown };
+        using var client = new UpstreamDecisionClient(upstream);
+
+        var error = (await client.EvaluateAsync(new MinosRequest(Definition, "s"))).Error;
+
+        Assert.Equal(DecisionErrorKind.RateLimited, error.Kind);
+        Assert.Equal(TimeSpan.FromSeconds(7), error.RetryAfter);
+        Assert.Equal("req_1", error.RequestId);
+        Assert.True(DecisionRetryOptions.IsTransient(error));
     }
 
     [Fact]
