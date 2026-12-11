@@ -2,7 +2,7 @@
 id: extensions-ai-decisions
 title: Microsoft.Extensions.AI decisions
 sidebar_position: 1
-description: How Minos relates to the experimental decision abstractions proposed for Microsoft.Extensions.AI, which commit the comparison was checked against, and what the adapter package does.
+description: How Minos relates to the experimental decision abstractions of Microsoft.Extensions.AI 11.1, and the adapter package that converts between the two.
 ---
 
 # Microsoft.Extensions.AI decisions
@@ -19,32 +19,63 @@ question kinds. These pages compare the two.
 
 ## Status of the upstream API
 
-The upstream API is experimental. It is merged but not yet in a released NuGet package, and its types carry the
-`MEAI001` experimental diagnostic, so it can still change before it ships.
+The upstream API shipped in `Microsoft.Extensions.AI.Abstractions` 11.1.0, released in December 2026. It is
+experimental: its types carry the `MEAI001` diagnostic, so it can still change in a later release.
 
-So Minos compares against one commit. The file
-[`tools/upstream/decisions-pin.json`](https://github.com/MarcelRoozekrans/Minos.NET/blob/main/tools/upstream/decisions-pin.json)
-names the repository, `dotnet/extensions`, and the commit `8cd9df35b8582c9d61a58ef52dd6abc7f8a7b78e` on its `main`
-branch, with the date it was checked. The script `tools/upstream/build-decisions.sh` clones that commit and builds
-`Microsoft.Extensions.AI.Abstractions` from it. A test in the docs test project loads that build and fails when the
-mapping page names an upstream type or member it does not have. Moving to a newer commit is a deliberate change to the pin
-file, and the mapping is checked again when it moves.
+The [mapping](mapping.md) is checked against that package. A test in the docs test project reads the public types of
+the `Microsoft.Extensions.AI.Abstractions` assembly the repository builds with, and fails when the mapping page names an
+upstream type or member it does not have, so moving to a newer release checks the mapping again.
 
 ## The adapter package
 
-`Minos.NET.Extensions.AI.Decisions` holds two adapters:
+```shell
+dotnet add package Minos.NET.Extensions.AI.Decisions
+```
 
-- a Minos `IDecisionClient` over an upstream client, so the Minos pipeline (retry, escalation, fallback, caching,
-  recording) can run over any upstream provider;
-- an upstream `IDecisionClient` over a Minos client, so code written against the upstream API can use a Minos provider or
-  a whole Minos pipeline.
+`Minos.NET.Extensions.AI.Decisions` is in beta. It brings `Minos.NET` and `Microsoft.Extensions.AI.Abstractions` 11.1.0,
+its types are in the `Minos.Extensions.AI.Decisions` namespace, and each of them carries the upstream `MEAI001` marker,
+because it changes with the upstream types it adapts. It holds two adapters:
 
-The adapters are in the repository and built, but not published until Phase 11.3, which waits for a released upstream
-package. They build only against the upstream assembly from `tools/upstream/build-decisions.sh`, in the `Decisions`
-configuration; [the project README](https://github.com/MarcelRoozekrans/Minos.NET/blob/main/src/Minos.NET.Extensions.AI.Decisions/README.md) gives the commands.
+- `AsMinosDecisionClient` returns an `UpstreamDecisionClient`, a Minos `IDecisionClient` over an upstream client, so the
+  Minos pipeline (retry, escalation, fallback, caching, recording) can run over any upstream provider;
+- `AsUpstreamDecisionClient` returns a `MinosDecisionClient`, an upstream `IDecisionClient` over a Minos client, so code
+  written against the upstream API can use a Minos provider or a whole Minos pipeline.
+
+Each adapter owns the client it wraps and disposes it with itself.
+
+<!-- snippet: ExtensionsAiDecisions_Adapters -->
+```cs
+// The upstream decision abstractions are experimental, and so is every adapter type: opt in to MEAI001.
+#pragma warning disable MEAI001
+using Microsoft.Extensions.Caching.Memory;
+using Minos;
+using Minos.Extensions.AI.Decisions;
+
+public static class DecisionAdapters
+{
+    // An upstream client answered by a Minos client or a whole Minos pipeline, for code written against
+    // Microsoft.Extensions.AI. Disposing it disposes minos.
+    public static Microsoft.Extensions.AI.IDecisionClient ToUpstream(IDecisionClient minos)
+        => minos.AsUpstreamDecisionClient();
+
+    // A Minos client over any upstream client, so Minos stages, here caching, run over it. Disposing it disposes upstream.
+    public static IDecisionClient ToMinos(Microsoft.Extensions.AI.IDecisionClient upstream, IMemoryCache cache)
+        => upstream.AsMinosDecisionClient().AsBuilder().UseCaching(cache).Build();
+}
+#pragma warning restore MEAI001
+```
+<!-- endSnippet -->
+
+Upstream has no decision exception type. `MinosDecisionClient` throws a `MinosDecisionException` that carries the Minos
+`DecisionError`, and `UpstreamDecisionClient` turns it back into that error. [The mapping](mapping.md) gives every
+conversion.
+
+Both adapters run under Native AOT: the smoke application calls each of them, and the whole-assembly check roots the
+package, as [Native AOT](../native-aot.md) describes.
 
 It is a different package from `Minos.NET.Extensions.AI`, which asks a Microsoft.Extensions.AI chat client
-(`IChatClient`) decision questions. [Chat clients](../chat-clients.md) describes that one.
+(`IChatClient`) decision questions. [Chat clients](../chat-clients.md) describes that one, and why a file that imports
+both the `Minos` and the `Microsoft.Extensions.AI` namespaces needs aliases.
 
 ## What the mapping covers
 
