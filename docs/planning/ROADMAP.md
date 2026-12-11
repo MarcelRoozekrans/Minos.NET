@@ -576,7 +576,7 @@ Removed on 2026-10-12, because the maintainer has no OpenAI account: the live Op
 **HelpWanted:** no
 **Design:** `docs/superpowers/specs/2026-11-07-phase-11.3-publish-design.md`
 **Plan:** `docs/superpowers/plans/2026-11-07-phase-11.3-publish.md`
-**Deferred:** no upstream package with the decision types existed on 2026-11-07 (newest Microsoft.Extensions.AI.Abstractions 10.11.0, no `IDecisionClient`); publishing waits on #352. Tasks 2-5 run attended once `tools/upstream/find-decisions-package.sh` exits 0. Tasks 2-5 stay unticked on purpose.
+**Unblocked:** `Microsoft.Extensions.AI.Abstractions` 11.1.0 shipped the decision types (#415, 2026-12-11). Tasks 2-5 ran attended on 2026-12-11: the adapters build against the package and pack as a beta. The phase completes when the release PR that ships the package merges, which is the maintainer's call.
 
 ## Later: not scheduled
 Work with an issue but no milestone yet. Each needs a milestone design before it is planned.
