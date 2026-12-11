@@ -1,6 +1,19 @@
-# Session State — 2026-11-07 (Milestone 11: Phase 11.3 deferred on #352; milestone audit is next)
+# Session State — 2026-12-11 (Milestone 11: Phase 11.3 unblocked, the upstream decision package exists)
 
-**Date:** 2026-11-07
+**Date:** 2026-12-11
+
+## Resume here (2026-12-11)
+- **Phase 11.3 is unblocked.** `bash tools/upstream/find-decisions-package.sh` now exits 0 and finds `Microsoft.Extensions.AI.Abstractions` 11.1.0 with `IDecisionClient`. Issue #415, posted on 2026-12-11 by a dotnet/extensions contributor, confirms the abstractions merged upstream and lists how the merged shape differs from the pinned prototype:
+  - there is no `DecisionClientException`; provider exceptions propagate unchanged;
+  - refusals come back as `UnansweredDecisionAnswer`, and the typed API throws `DecisionUnansweredException`;
+  - answers use `BinaryDecisionAnswer.TrueProbability`, `ChoiceDecisionAnswer.SelectedCandidateId` and `DecisionProbability.Id` / `.Value`;
+  - the typed overload is `GetDecisionAsync<TState, TResult>(state, definition, contents, options, cancellationToken)`, with contents before options.
+  The contributor offers to open a PR for the switch. Answering that offer is the maintainer's call.
+- **What is red because of it:** Renovate PR #358, the major update of the dotnet package group, moves `Microsoft.Extensions.AI.Abstractions` to 11.x. `Minos.NET.Extensions.AI` then fails with CS0419: the `IDecisionClient` cref in `ChatDecisionClientServiceCollectionExtensions.cs` is ambiguous with the upstream type. Fix the clash at its cause, through the 11.3 migration; a narrower cref alone would hide it.
+- **Next step:** run Tasks 2 to 5 of `docs/superpowers/plans/2026-11-07-phase-11.3-publish.md`, attended, against the 11.1.0 package, after re-reading the plan and spec `docs/superpowers/specs/2026-11-07-phase-11.3-publish-design.md` against #415's list above. Then close #352 and #415, and let #358 go green. After that: the milestone 11 audit.
+- **Also open:** Renovate #370 fails with NU1605 because ZeroAlloc.Resilience 3.6.0 needs a newer `Microsoft.Extensions.DependencyInjection` than the deliberate 10.0.0 floor; read the floor comment in `Directory.Packages.props` before changing it. The same advisory GHSA-jhxf-6qff-p2jg also lists the .NET runtime packs 10.0.0 to 10.0.15 and 11.0.0, `System.Text.Json` and `System.Formats.Cbor`: check that CI and the AOT publish run on a patched runtime.
+- **Done 2026-12-11:** #424 merged as `13df2276`. GHSA-jhxf-6qff-p2jg made restore fail with NU1903 on `Microsoft.Bcl.Cryptography` 10.0.2, which WireMock.Net 2.36.0 reaches through IdentityModel 8.23.0, so `build` was red on `main` and every PR. Both WireMock test projects now reference 10.0.16 directly.
+- **Since 2026-11-07, not otherwise recorded here:** libraries and their tests target `net10.0;net11.0` and applications target `net11.0` (see AGENTS.md); SDK 11.0.100 is pinned.
 
 ## Current Position
 - **Roadmap:** re-planned on 2026-10-09 (`docs/superpowers/specs/2026-10-09-roadmap-design.md`).
