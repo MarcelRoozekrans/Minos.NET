@@ -67,7 +67,7 @@ def analyzer_unshipped_paths() -> list[str]:
 
 
 def is_unpackable(project_dir: str) -> bool:
-    """True when a csproj in the directory sets IsPackable to false, as the unpacked decisions adapter does.
+    """True when a csproj in the directory sets IsPackable to false, as the conformance suite does.
 
     Such a project ships in no package, so its public API is never released and stays Unshipped. Analyzer rule files
     are not filtered this way: the Roslyn components are unpackable too, and their rules do ship.
