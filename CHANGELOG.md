@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.1.0](https://github.com/MarcelRoozekrans/Minos.NET/compare/v2.0.0...v2.1.0) (2026-12-11)
+
+
+### Features
+
+* ship Minos.NET.Extensions.AI.Decisions as a beta, built against Microsoft.Extensions.AI.Abstractions 11.1.0 ([7446289](https://github.com/MarcelRoozekrans/Minos.NET/commit/7446289357d522e4a513d01d6aa968195bfb2d55))
+
+
+### Dependencies
+
+* Minos.NET.Extensions.AI depends on Microsoft.Extensions.AI.Abstractions 11.1.0 and OpenAI 2.15.0 ([7446289](https://github.com/MarcelRoozekrans/Minos.NET/commit/7446289357d522e4a513d01d6aa968195bfb2d55))
+
 ## [2.0.0](https://github.com/MarcelRoozekrans/Minos.NET/compare/v1.13.2...v2.0.0) (2026-11-25)
 
 
