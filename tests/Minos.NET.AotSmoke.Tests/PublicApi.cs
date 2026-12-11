@@ -3,7 +3,7 @@ using Microsoft.CodeAnalysis;
 namespace Minos.AotSmoke.Tests;
 
 /// <summary>
-/// The public entry points the nine library assemblies declare in their PublicAPI files: every public constructor and method, with
+/// The public entry points the ten library assemblies declare in their PublicAPI files: every public constructor and method, with
 /// its signature exactly as RS0016 prints it, after applying the <c>*REMOVED*</c> lines.
 /// </summary>
 /// <remarks>
@@ -44,19 +44,23 @@ internal static class PublicApi
         ["src/Minos.NET.Evaluation/PublicAPI.Shipped.txt", "src/Minos.NET.Evaluation/PublicAPI.Unshipped.txt"],
         ["src/Minos.NET.Recording/PublicAPI.Shipped.txt", "src/Minos.NET.Recording/PublicAPI.Unshipped.txt"],
         ["src/Minos.NET.Extensions.AI/PublicAPI.Shipped.txt", "src/Minos.NET.Extensions.AI/PublicAPI.Unshipped.txt"],
+        [
+            "src/Minos.NET.Extensions.AI.Decisions/PublicAPI.Shipped.txt",
+            "src/Minos.NET.Extensions.AI.Decisions/PublicAPI.Unshipped.txt",
+        ],
     ];
 
     private const string CompilerGeneratedAttribute = "System.Runtime.CompilerServices.CompilerGeneratedAttribute";
 
-    private static readonly string[] PackageNames = ["Minos.NET", "Minos.NET.SystemOne", "Minos.NET.OpenAI", "Minos.NET.DependencyInjection", "Minos.NET.Caching", "Minos.NET.RateLimiting", "Minos.NET.Evaluation", "Minos.NET.Recording", "Minos.NET.Extensions.AI"];
+    private static readonly string[] PackageNames = ["Minos.NET", "Minos.NET.SystemOne", "Minos.NET.OpenAI", "Minos.NET.DependencyInjection", "Minos.NET.Caching", "Minos.NET.RateLimiting", "Minos.NET.Evaluation", "Minos.NET.Recording", "Minos.NET.Extensions.AI", "Minos.NET.Extensions.AI.Decisions"];
 
     // Equals(object obj), without the annotation, is how the analyzer writes the override a record struct is given.
     private static readonly string[] ObjectMembers = ["Equals(object? obj)", "Equals(object obj)", "GetHashCode()", "ToString()"];
 
-    /// <summary>Every line the nine library assemblies declare, after applying the <c>*REMOVED*</c> lines.</summary>
+    /// <summary>Every line the ten library assemblies declare, after applying the <c>*REMOVED*</c> lines.</summary>
     public static List<string> Lines { get; } = ReadLines();
 
-    /// <summary>The PublicAPI lines of the record members the compiler generated in the nine library assemblies.</summary>
+    /// <summary>The PublicAPI lines of the record members the compiler generated in the ten library assemblies.</summary>
     // Initialised before EntryPoints, which reads it.
     private static HashSet<string> GeneratedRecordMembers { get; } = FindGeneratedRecordMembers(
         PackageNames.Select(name => FindAssembly(SampleCompilation.Smoke.Compilation, name)));
@@ -170,7 +174,7 @@ internal static class PublicApi
     {
         var package = files
             .SelectMany(file => File.ReadAllLines(Path.Combine(Repository.Root, file)))
-            .Select(line => line.Trim())
+            .Select(line => WithoutExperimentalMarker(line.Trim()))
             .Where(line => line.Length > 0 && !line.StartsWith("#nullable", StringComparison.Ordinal))
             .ToList();
         var removed = package
@@ -179,6 +183,11 @@ internal static class PublicApi
             .ToHashSet(StringComparer.Ordinal);
         return [.. package.Where(line => !line.StartsWith(RemovedPrefix, StringComparison.Ordinal) && !removed.Contains(line))];
     }
+
+    // RS0016 writes a member of an [Experimental] type with the diagnostic id in front, as "[MEAI001]Minos.X.Y() -> void".
+    // The id says the API is experimental; the rest of the line is the signature, which is what a check declares.
+    private static string WithoutExperimentalMarker(string line)
+        => line.StartsWith('[') && line.IndexOf(']', StringComparison.Ordinal) is var close and > 0 ? line[(close + 1)..] : line;
 
     // Leading modifiers, such as "static", "abstract" or "override", come before the qualified name and are lower case.
     private static string StripModifiers(string text, out List<string> modifiers)

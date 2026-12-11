@@ -27,6 +27,8 @@
     <ProjectReference Include="..\..\src\Minos.NET.Recording\Minos.NET.Recording.csproj" />
     <!-- The chat-client bridge, over an OpenAI SDK ChatClient through AsIChatClient, so the bridge and its dependencies run under Native AOT. -->
     <ProjectReference Include="..\..\src\Minos.NET.Extensions.AI\Minos.NET.Extensions.AI.csproj" />
+    <!-- Both adapters to the Microsoft.Extensions.AI decision abstractions, so the conversions run under Native AOT. -->
+    <ProjectReference Include="..\..\src\Minos.NET.Extensions.AI.Decisions\Minos.NET.Extensions.AI.Decisions.csproj" />
     <ProjectReference Include="..\..\src\Minos.NET.Generator\Minos.NET.Generator.csproj"
                       OutputItemType="Analyzer"
                       ReferenceOutputAssembly="false"

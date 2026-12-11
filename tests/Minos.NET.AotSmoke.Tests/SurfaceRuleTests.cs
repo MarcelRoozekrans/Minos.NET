@@ -4,7 +4,7 @@ using Microsoft.CodeAnalysis;
 namespace Minos.AotSmoke.Tests;
 
 /// <summary>
-/// The mechanical rules the nine library assemblies' public surface keeps for 1.0, checked over the package assemblies the AOT smoke
+/// The mechanical rules the ten library assemblies' public surface keeps for 1.0, checked over the package assemblies the AOT smoke
 /// app references. Each test names every member that breaks its rule.
 /// </summary>
 public sealed class SurfaceRuleTests
@@ -24,6 +24,7 @@ public sealed class SurfaceRuleTests
         ("Minos.NET.Evaluation", "Minos.Evaluation"),
         ("Minos.NET.Recording", "Minos"),
         ("Minos.NET.Extensions.AI", "Minos.Extensions.AI"),
+        ("Minos.NET.Extensions.AI.Decisions", "Minos.Extensions.AI.Decisions"),
     ];
 
     // Public classes designed for inheritance that are not abstract.
