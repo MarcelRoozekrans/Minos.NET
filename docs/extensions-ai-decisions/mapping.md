@@ -8,8 +8,8 @@ description: Each Minos decision type and member next to its counterpart in the 
 # Mapping the Minos decision types
 
 This page sets the Minos decision types next to the experimental decision abstractions in Microsoft.Extensions.AI, as
-they are at the commit in `tools/upstream/decisions-pin.json`, on the `dotnet/extensions` main branch. [Microsoft.Extensions.AI decisions](index.md) explains the
-pin and the status of the upstream API. Both sides name their main types the same way (`IDecisionClient`,
+they are in `Microsoft.Extensions.AI.Abstractions` 11.1.0. [Microsoft.Extensions.AI decisions](index.md) explains the
+status of the upstream API. Both sides name their main types the same way (`IDecisionClient`,
 `DecisionRequest`, `DecisionResponse`, `DecisionClientMetadata`), so every identifier below says which side it is from.
 Upstream types are in the `Microsoft.Extensions.AI` namespace, Minos types in `Minos`.
 
@@ -142,6 +142,6 @@ no such keys, so for it the rows below say what Over upstream assumes.
 
 ## Next
 
-- [Microsoft.Extensions.AI decisions](index.md): the pin, the status of the upstream API and the adapter package.
+- [Microsoft.Extensions.AI decisions](index.md): the status of the upstream API and the adapter package.
 - [The client and its errors](../client-and-errors.md): the Minos `Result` and the error kinds this page maps.
 - [The pipeline](../pipeline.md): the Minos stages that run over an upstream client.

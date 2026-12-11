@@ -16,6 +16,7 @@
 [![Minos.NET.Recording](https://img.shields.io/nuget/v/Minos.NET.Recording?label=Minos.NET.Recording)](https://www.nuget.org/packages/Minos.NET.Recording)
 [![Minos.NET.Tool](https://img.shields.io/nuget/v/Minos.NET.Tool?label=Minos.NET.Tool)](https://www.nuget.org/packages/Minos.NET.Tool)
 [![Minos.NET.Extensions.AI](https://img.shields.io/nuget/v/Minos.NET.Extensions.AI?label=Minos.NET.Extensions.AI)](https://www.nuget.org/packages/Minos.NET.Extensions.AI)
+[![Minos.NET.Extensions.AI.Decisions](https://img.shields.io/nuget/v/Minos.NET.Extensions.AI.Decisions?label=Minos.NET.Extensions.AI.Decisions)](https://www.nuget.org/packages/Minos.NET.Extensions.AI.Decisions)
 
 Unofficial .NET client for decision models: send a `state` and typed questions (Noul, Choice, Score) and get calibrated, typed answers back.
 
@@ -41,6 +42,7 @@ You declare the questions as a C# type, and a source generator writes the reques
 | [Minos.NET.Recording](https://www.nuget.org/packages/Minos.NET.Recording) | a recording stage: a record of every decision, with outcomes, erasure and redaction, in a JSONL file or a sink of your own |
 | [Minos.NET.Tool](https://www.nuget.org/packages/Minos.NET.Tool) | the `minos` dotnet tool: `calibrate`, `report` and `conformance` |
 | [Minos.NET.Extensions.AI](https://www.nuget.org/packages/Minos.NET.Extensions.AI) | an `IDecisionClient` over any Microsoft.Extensions.AI `IChatClient`, such as OpenAI, OpenRouter, Azure or Ollama |
+| [Minos.NET.Extensions.AI.Decisions](https://www.nuget.org/packages/Minos.NET.Extensions.AI.Decisions) | beta: adapters between Minos's `IDecisionClient` and the experimental `IDecisionClient` of Microsoft.Extensions.AI |
 
 ## What you get
 

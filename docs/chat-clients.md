@@ -22,6 +22,40 @@ dotnet add package Minos.NET.Extensions.AI
 The package brings `Minos.NET` and `Minos.NET.DependencyInjection`. Its types are in the `Minos.Extensions.AI`
 namespace, and `AddChatDecisionClient` is in `Microsoft.Extensions.DependencyInjection`.
 
+### Names shared with Microsoft.Extensions.AI
+
+The package depends on `Microsoft.Extensions.AI.Abstractions` 11.1.0 or later. Since 11.1.0 that package has decision
+abstractions of its own, and six of its type names are also Minos type names: `IDecisionClient`, `DecisionRequest`,
+`DecisionResponse`, `DecisionClientMetadata`, `DelegatingDecisionClient` and `DecisionClientExtensions`. A file that
+imports both the `Minos` and the `Microsoft.Extensions.AI` namespaces and names one of them fails with CS0104, an
+ambiguous reference. Code in a namespace under `Minos` is not affected: its own namespace wins over the imports.
+
+Alias the Minos types the file uses, or write them with their namespace:
+
+<!-- snippet: ChatClients_NameClash -->
+```cs
+using Microsoft.Extensions.AI;
+using Minos;
+using Minos.Extensions.AI;
+// Microsoft.Extensions.AI has decision types with the same names as these Minos ones. The aliases pick the Minos types
+// for this file; alias only the names the file uses.
+using DecisionRequest = Minos.DecisionRequest;
+using IDecisionClient = Minos.IDecisionClient;
+
+public static class ChatNameClash
+{
+    public static IDecisionClient Create(IChatClient chat) => chat.AsDecisionClient();
+
+    public static DecisionRequest Request(QuestionSetDefinition definition, string ticket)
+        => new(definition, DecisionContent.FromString(ticket));
+}
+```
+<!-- endSnippet -->
+
+The two `IDecisionClient` interfaces are different types. To use a Minos client where the Microsoft.Extensions.AI one is
+expected, or the other way round, use the adapters in
+[`Minos.NET.Extensions.AI.Decisions`](extensions-ai-decisions/index.md).
+
 ## Ask a chat client
 
 `AsDecisionClient` wraps a chat client in a `ChatDecisionClient`. For OpenAI or OpenRouter, the chat client is the

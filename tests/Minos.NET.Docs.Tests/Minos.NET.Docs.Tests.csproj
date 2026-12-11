@@ -17,6 +17,8 @@
     <ProjectReference Include="..\..\src\Minos.NET.Evaluation\Minos.NET.Evaluation.csproj" />
     <ProjectReference Include="..\..\src\Minos.NET.Recording\Minos.NET.Recording.csproj" />
     <ProjectReference Include="..\..\src\Minos.NET.Extensions.AI\Minos.NET.Extensions.AI.csproj" />
+    <!-- The adapters to the upstream decision abstractions, for the Microsoft.Extensions.AI decisions page. -->
+    <ProjectReference Include="..\..\src\Minos.NET.Extensions.AI.Decisions\Minos.NET.Extensions.AI.Decisions.csproj" />
     <!-- The minos tool (internals visible), so the command line section of the datasets page is checked against its readers. -->
     <ProjectReference Include="..\..\src\Minos.NET.Tool\Minos.NET.Tool.csproj" />
     <!-- The provider-switch sample, so the Providers page's side-by-side table is compared with its replayed answers. -->
@@ -45,8 +47,6 @@
     <!-- AddOpenTelemetry, AddSource and AddMeter, for the observability page's wiring snippet. -->
     <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
-    <!-- Reads the pinned upstream Microsoft.Extensions.AI.Abstractions build without loading it, for the decision mapping page check. -->
-    <PackageReference Include="System.Reflection.MetadataLoadContext" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <PackageReference Include="ZeroAlloc.TestHelpers">

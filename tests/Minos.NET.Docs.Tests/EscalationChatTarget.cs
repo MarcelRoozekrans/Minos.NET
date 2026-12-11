@@ -3,6 +3,9 @@ namespace Minos.Docs.Tests;
 using Microsoft.Extensions.AI;
 using Minos;
 using Minos.Extensions.AI;
+// Microsoft.Extensions.AI has decision types of the same names; the aliases pick the Minos ones for this file.
+using DecisionRequest = Minos.DecisionRequest;
+using IDecisionClient = Minos.IDecisionClient;
 
 public static class EscalationChatTarget
 {

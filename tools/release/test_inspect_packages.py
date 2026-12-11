@@ -95,9 +95,9 @@ class InspectPackagesTests(unittest.TestCase):
         for package_id in inspect_packages.PACKAGES:
             write_package(self.directory, package_id, version, **overrides.get(package_id, {}))
 
-    def test_ten_good_packages_pass(self) -> None:
+    def test_eleven_good_packages_pass(self) -> None:
         self.write_all()
-        self.assertEqual(10, len(inspect_packages.PACKAGES))
+        self.assertEqual(11, len(inspect_packages.PACKAGES))
         self.assertEqual([], inspect_packages.problems(self.directory, VERSION))
 
     def test_evaluation_must_depend_on_the_core_and_recording(self) -> None:
@@ -123,6 +123,13 @@ class InspectPackagesTests(unittest.TestCase):
         errors = inspect_packages.problems(self.directory, VERSION)
         self.assertTrue(
             any("Minos.NET.Extensions.AI does not depend on Minos.NET.DependencyInjection" in error for error in errors), errors)
+
+    def test_extensions_ai_decisions_must_depend_on_the_core(self) -> None:
+        self.assertEqual(("Minos.NET",), inspect_packages.PACKAGES["Minos.NET.Extensions.AI.Decisions"])
+        self.write_all(**{"Minos.NET.Extensions.AI.Decisions": {"drop_dependency": "Minos.NET"}})
+        errors = inspect_packages.problems(self.directory, VERSION)
+        self.assertTrue(
+            any("Minos.NET.Extensions.AI.Decisions does not depend on Minos.NET" in error for error in errors), errors)
 
     def test_a_tool_package_of_the_wrong_type_fails(self) -> None:
         self.write_all(**{TOOL: {"package_type": "Dependency"}})
@@ -275,8 +282,8 @@ class InspectPackagesTests(unittest.TestCase):
         self.assertIn(f"Minos.NET/{analyzer}", names)
         self.assertIn("Minos.NET.Caching/lib/net11.0/Minos.NET.Caching.dll", names)
         self.assertIn(f"{TOOL}/tools/net10.0/any/Minos.NET.Conformance.dll", names)
-        # Ten packages: nine libraries with two frameworks each, the tool with its six assemblies per framework, and the analyzer.
-        self.assertEqual(9 * 2 + len(TOOL_ASSEMBLIES) * 2 + 1, len(names))
+        # Eleven packages: ten libraries with two frameworks each, the tool with its six assemblies per framework, and the analyzer.
+        self.assertEqual(10 * 2 + len(TOOL_ASSEMBLIES) * 2 + 1, len(names))
         self.assertFalse(any("System.CommandLine" in name for name in names), names)
 
     def test_the_checker_gets_the_prefix_and_every_dll(self) -> None:

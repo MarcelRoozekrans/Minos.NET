@@ -165,6 +165,11 @@ internal static class Program
         ExtensionsAIChecks.RegistrationsResolveTheDecisionClientsOverTheContainerChatClients();
         await ExtensionsAIChecks.BothPathsReadARealChatCompletion().ConfigureAwait(false);
 
+        await ExtensionsAIDecisionsChecks.AMinosAnswerTakenToUpstreamAndBackIsTheSame().ConfigureAwait(false);
+        await ExtensionsAIDecisionsChecks.AnUpstreamCallOverAMinosClientReadsItsAnswersAndThrowsItsErrors().ConfigureAwait(false);
+        await ExtensionsAIDecisionsChecks.AnUpstreamFailureComesBackAsTheMinosError().ConfigureAwait(false);
+        ExtensionsAIDecisionsChecks.TheExceptionConstructorsKeepWhatTheyAreGiven();
+
         await AllocationChecks.AnswerSlotAccessors().ConfigureAwait(false);
         await AllocationChecks.GeneratedCreate().ConfigureAwait(false);
         AllocationChecks.EvaluateRoundTrip();

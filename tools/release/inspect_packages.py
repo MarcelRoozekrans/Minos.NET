@@ -3,7 +3,7 @@
 Usage: python3 tools/release/inspect_packages.py <directory> <version>
 
 A NuGet version can be unlisted but never deleted, so ci.yml runs this in pack-validate on every push and again in
-publish-nuget just before the push. It fails when the directory does not hold exactly the ten packages at the release
+publish-nuget just before the push. It fails when the directory does not hold exactly the eleven packages at the release
 version; when a package's DLL was built without -p:MinosRelease=true, which Directory.Build.props versions
 <release>-local and which is compiled into the DLL; or when a package depends on another Minos package at a different
 version. Minos.NET.Tool is a dotnet tool: it must have the DotnetTool package type and no Minos dependencies, because it
@@ -35,6 +35,7 @@ PACKAGES: dict[str, tuple[str, ...]] = {
     "Minos.NET.Evaluation": ("Minos.NET", "Minos.NET.Recording"),
     "Minos.NET.Recording": ("Minos.NET",),
     "Minos.NET.Extensions.AI": ("Minos.NET", "Minos.NET.DependencyInjection"),
+    "Minos.NET.Extensions.AI.Decisions": ("Minos.NET",),
     # A dotnet tool bundles everything it uses, so it has no Minos dependencies.
     "Minos.NET.Tool": (),
 }
@@ -165,7 +166,7 @@ def problems(directory: pathlib.Path, version: str) -> list[str]:
     if found != expected:
         missing = sorted(set(expected) - set(found))
         extra = sorted(set(found) - set(expected))
-        return [f"expected exactly the ten release packages in {directory}; missing {missing}, unexpected {extra}"]
+        return [f"expected exactly the eleven release packages in {directory}; missing {missing}, unexpected {extra}"]
 
     errors: list[str] = []
     for package in PACKAGES:
