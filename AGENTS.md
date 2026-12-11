@@ -1,10 +1,11 @@
 # AGENTS.md: Minos.NET
 
 Minos.NET is an unofficial .NET client for decision models: typed questions (Noul, Choice, Score) in, calibrated
-typed answers out. It ships ten NuGet packages: the provider-neutral core `Minos.NET` (with the `[Questions]`
+typed answers out. It ships eleven NuGet packages: the provider-neutral core `Minos.NET` (with the `[Questions]`
 source generator and the MIN analyzers bundled in), the provider clients `SystemOne`, `OpenAI` and
 `Extensions.AI`, the pipeline stages `Caching`, `RateLimiting` and `Recording`, `DependencyInjection`,
-`Evaluation`, and the `minos` dotnet tool (`Minos.NET.Tool`). It runs under Native AOT.
+`Evaluation`, `Extensions.AI.Decisions` (beta, adapters to the experimental Microsoft.Extensions.AI decision
+abstractions), and the `minos` dotnet tool (`Minos.NET.Tool`). It runs under Native AOT.
 
 ## Product-line standards
 
@@ -15,8 +16,7 @@ This repository is part of a .NET product line. Read the [product-line standards
 - `src/Minos.NET.Generator`, `Minos.NET.Analyzers` and `Minos.NET.CodeFixes` are Roslyn components
   (`netstandard2.0`, not packable). Their DLLs are packed into `Minos.NET`'s `analyzers` folder. Tests and
   samples reference them with `OutputItemType="Analyzer"`.
-- `src/Minos.NET.Conformance` and `src/Minos.NET.Extensions.AI.Decisions` are not packable. `Extensions.AI.Decisions`
-  is built only in the Decisions configuration, below.
+- `src/Minos.NET.Conformance` is not packable.
 - `samples/`: `AotSmoke` and `AotSurface` are the Native AOT checks; the others replay checked-in recordings offline.
 - `docs/` holds the user docs, built by Docusaurus. `docs/design`, `planning`, `plans` and `superpowers` are
   working notes that `mdsnippets` skips. `tools/release` has the Python release scripts.
@@ -63,7 +63,6 @@ Other CI jobs:
   List them with `-- --list flat`. The benchmark project runs on the .NET 10 runtime.
 - `benchmarks-compare.yml`, job `smoke`: `pip install -r benchmarks/compare/requirements-test.txt`, then
   `python -m pytest benchmarks/compare/tests` and `benchmarks/compare/run.sh --smoke --machine ci`.
-- `upstream-decisions.yml`: the Decisions configuration, below.
 - `live-smoke.yml`, `calibrate.yml` and `local-systemone.yml` call live providers. `Minos.NET.Live.Tests`
   skips its live facts unless `MINOS_LIVE=1` and the provider key are set.
 
@@ -73,27 +72,20 @@ Inner loop, not run by a CI job, one test class:
 dotnet test tests/Minos.NET.Tests -c Release --filter "FullyQualifiedName~DecisionClientRetryTests"
 ```
 
-### Decisions configuration
-
-`Minos.NET.Extensions.AI.Decisions` and its tests compile against the pinned upstream `dotnet/extensions`
-abstractions. Job `upstream-decisions` runs `bash tools/upstream/build-decisions.sh` (needs `jq` and `git`),
-`dotnet build Minos.NET.slnx -c Decisions` and
-`dotnet test tests/Minos.NET.Extensions.AI.Decisions.Tests -c Decisions --no-build`. Do not add the
-`Microsoft.Extensions.AI.Abstractions` package to a project that imports `tools/upstream/UpstreamDecisions.props`.
-
 ## Conventions and gotchas
 
 - The version is not set in a project file. `Directory.Build.props` reads `.release-please-manifest.json`
   and builds `X.Y.Z-local`. Only a release build passes `-p:MinosRelease=true`, and it must reach both the
   build that compiles the DLLs and the pack, or a package ships a release number over `-local` DLLs.
 - `TreatWarningsAsErrors` is on, with `RS0016` and `RS0017` always errors. Every library with a
-  `PublicAPI.Shipped.txt`, which includes `Extensions.AI.Decisions`, also has a `PublicAPI.Shipped.txt` and `PublicAPI.Unshipped.txt`. Put new public API in
+  `PublicAPI.Shipped.txt` also has a `PublicAPI.Shipped.txt` and `PublicAPI.Unshipped.txt`. Put new public API in
   `Unshipped`; do not edit `Shipped`. The analyzers keep `AnalyzerReleases.*.md` the same way. Release PRs
   move the entries with `tools/release/ship_release_tracking.py`.
 - Package validation should compare each package with its last release (product-line ADR-252). Today it
   still compares with the first nuget.org version: the baseline is 1.0.1, set in `Directory.Build.targets`;
   `Evaluation` (1.2.0), `Recording` (1.3.0) and `Extensions.AI` (1.5.0) set their own
-  `PackageValidationBaselineVersion` in their csproj. Moving every baseline to the last release is tracked in #390.
+  `PackageValidationBaselineVersion` in their csproj. `Extensions.AI.Decisions` has not shipped, so it sets
+  `MinosNoValidationBaseline` until its first release. Moving every baseline to the last release is tracked in #390.
 - An application project clears `TargetFrameworks` and sets `TargetFramework` to
   `$(MinosAppTargetFramework)`; `dotnet publish` refuses `TargetFrameworks`.
 - Exception to the repo-wide `net10.0;net11.0` default: `benchmarks/Minos.NET.Benchmarks` and

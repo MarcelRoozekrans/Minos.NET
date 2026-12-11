@@ -22,7 +22,7 @@ namespace Minos.Docs.Tests;
 //     or two generic arities, fails the test as ambiguous. A member is any public method, property, field, event or
 //     nested type of that name, on the type or what it inherits.
 //   - The Minos side is the Minos.NET, Minos.NET.Caching and Minos.NET.Recording assemblies; the upstream side is the
-//     assembly named by MINOS_UPSTREAM_ABSTRACTIONS.
+//     Microsoft.Extensions.AI.Abstractions assembly this project references.
 public sealed partial class ExtensionsAiDecisionsMappingTests
 {
     private const string Page = "extensions-ai-decisions/mapping.md";
@@ -77,22 +77,18 @@ public sealed partial class ExtensionsAiDecisionsMappingTests
         Assert.True(missing.Count == 0, $"{Page} names Minos identifiers that are not public in Minos.NET, Minos.NET.Caching or Minos.NET.Recording: {string.Join(", ", missing)}.");
     }
 
-    [UpstreamAbstractionsFact]
-    public void Upstream_identifiers_are_public_in_the_pinned_build()
+    [Fact]
+    public void Upstream_identifiers_are_public_in_the_released_package()
     {
-        var path = Path.GetFullPath(Environment.GetEnvironmentVariable(UpstreamAbstractionsFactAttribute.Variable)!);
-        Assert.True(File.Exists(path), $"{UpstreamAbstractionsFactAttribute.Variable} names an existing file: {path}.");
-
-        var paths = new List<string>(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.dll"));
-        paths.AddRange(Directory.GetFiles(Path.GetDirectoryName(typeof(object).Assembly.Location)!, "*.dll"));
-        using var context = new MetadataLoadContext(new PathAssemblyResolver(paths));
-        var types = context.LoadFromAssemblyPath(path).GetExportedTypes().ToList();
+        // IChatClient lives in the same Microsoft.Extensions.AI.Abstractions assembly as the decision types, and is not
+        // marked experimental.
+        var types = typeof(Microsoft.Extensions.AI.IChatClient).Assembly.GetExportedTypes().ToList();
 
         var ambiguous = new List<string>();
         var missing = Identifiers("Upstream").Where(id => !Resolves(types, id, ambiguous)).ToList();
 
         Assert.True(ambiguous.Count == 0, $"{Page} names upstream types that match more than one public type; write them with their type parameters: {string.Join(", ", ambiguous)}.");
-        Assert.True(missing.Count == 0, $"{Page} names upstream identifiers that are not public in the pinned build: {string.Join(", ", missing)}.");
+        Assert.True(missing.Count == 0, $"{Page} names upstream identifiers that are not public in Microsoft.Extensions.AI.Abstractions: {string.Join(", ", missing)}.");
     }
 
     private static List<string> Identifiers(string side) =>

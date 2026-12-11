@@ -1,6 +1,0 @@
-{
-  "repository": "dotnet/extensions",
-  "commit": "8cd9df35b8582c9d61a58ef52dd6abc7f8a7b78e",
-  "checked": "2026-12-08",
-  "project": "src/Libraries/Microsoft.Extensions.AI.Abstractions/Microsoft.Extensions.AI.Abstractions.csproj"
-}

@@ -4,7 +4,7 @@ using Minos.Extensions.AI;
 
 namespace Microsoft.Extensions.DependencyInjection;
 
-/// <summary>Registers a <see cref="ChatDecisionClient"/> over the container's <see cref="IChatClient"/> as an <see cref="IDecisionClient"/>.</summary>
+/// <summary>Registers a <see cref="ChatDecisionClient"/> over the container's <see cref="IChatClient"/> as an <see cref="Minos.IDecisionClient"/>.</summary>
 /// <remarks>
 /// Register the chat client first, for example with <c>AddChatClient</c>. The decision client is created once, when the
 /// container first resolves it, and the container keeps owning the chat client: disposing the decision client does not
@@ -13,7 +13,7 @@ namespace Microsoft.Extensions.DependencyInjection;
 /// </remarks>
 public static class ChatDecisionClientServiceCollectionExtensions
 {
-    /// <summary>Registers the default <see cref="IDecisionClient"/>, which asks the container's <see cref="IChatClient"/>, with the default options.</summary>
+    /// <summary>Registers the default <see cref="Minos.IDecisionClient"/>, which asks the container's <see cref="IChatClient"/>, with the default options.</summary>
     /// <param name="services">The services to add to.</param>
     /// <returns>The registration's pipeline builder.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="services"/> is <see langword="null"/>.</exception>
@@ -27,7 +27,7 @@ public static class ChatDecisionClientServiceCollectionExtensions
         return services.AddDecisionClient(provider => provider.GetRequiredService<IChatClient>().AsDecisionClient());
     }
 
-    /// <summary>Registers the default <see cref="IDecisionClient"/>, which asks the container's <see cref="IChatClient"/>.</summary>
+    /// <summary>Registers the default <see cref="Minos.IDecisionClient"/>, which asks the container's <see cref="IChatClient"/>.</summary>
     /// <param name="services">The services to add to.</param>
     /// <param name="configure">Configures this registration's <see cref="ChatDecisionClientOptions"/>, a new instance for each registration.</param>
     /// <returns>The registration's pipeline builder.</returns>
@@ -44,7 +44,7 @@ public static class ChatDecisionClientServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Registers an <see cref="IDecisionClient"/> keyed by <paramref name="name"/>, which asks the <see cref="IChatClient"/>
+    /// Registers an <see cref="Minos.IDecisionClient"/> keyed by <paramref name="name"/>, which asks the <see cref="IChatClient"/>
     /// registered under the same key, for example with <c>AddKeyedChatClient</c>, with the default options.
     /// </summary>
     /// <param name="services">The services to add to.</param>
@@ -64,7 +64,7 @@ public static class ChatDecisionClientServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Registers an <see cref="IDecisionClient"/> keyed by <paramref name="name"/>, which asks the <see cref="IChatClient"/>
+    /// Registers an <see cref="Minos.IDecisionClient"/> keyed by <paramref name="name"/>, which asks the <see cref="IChatClient"/>
     /// registered under the same key, for example with <c>AddKeyedChatClient</c>.
     /// </summary>
     /// <param name="services">The services to add to.</param>

@@ -94,8 +94,8 @@ public sealed class ExtensionsAIPackageTests : IClassFixture<ExtensionsAIPackFix
         // The Minos packages are packed at the same version; release-please versions every package together.
         Assert.Equal(_fixture.PackageVersion, Version(dependencies, "Minos.NET"));
         Assert.Equal(_fixture.PackageVersion, Version(dependencies, "Minos.NET.DependencyInjection"));
-        Assert.Equal("10.11.0", Version(dependencies, "Microsoft.Extensions.AI.Abstractions"));
-        Assert.Equal("2.14.0", Version(dependencies, "OpenAI"));
+        Assert.Equal("11.1.0", Version(dependencies, "Microsoft.Extensions.AI.Abstractions"));
+        Assert.Equal("2.15.0", Version(dependencies, "OpenAI"));
     }
 
     [Fact]
@@ -148,6 +148,8 @@ public sealed class ExtensionsAIPackageTests : IClassFixture<ExtensionsAIPackFix
             using Microsoft.Extensions.AI;
             using Minos;
             using Minos.Extensions.AI;
+            // Microsoft.Extensions.AI 11.1 has an IDecisionClient too; a file that imports both namespaces picks one.
+            using IDecisionClient = Minos.IDecisionClient;
 
             namespace Consumer;
 
