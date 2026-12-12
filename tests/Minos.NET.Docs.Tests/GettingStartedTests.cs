@@ -67,8 +67,10 @@ public sealed class GettingStartedTests
 
         Assert.Contains("<PackageReference Include=\"Microsoft.Extensions.Logging.Abstractions\" />", project, StringComparison.Ordinal);
         Assert.Contains("<PackageReference Include=\"Microsoft.Extensions.Logging.Abstractions\" />", systemOne, StringComparison.Ordinal);
+        // The runtime packages are split per target framework. Only the net10.0 package group lists this dependency.
         var version = System.Xml.Linq.XDocument.Parse(packages).Descendants("PackageVersion")
-            .Single(e => string.Equals((string?)e.Attribute("Include"), "Microsoft.Extensions.Logging.Abstractions", StringComparison.Ordinal))
+            .Single(e => string.Equals((string?)e.Attribute("Include"), "Microsoft.Extensions.Logging.Abstractions", StringComparison.Ordinal)
+                && string.Equals((string?)e.Parent!.Attribute("Condition"), "'$(TargetFramework)' != 'net11.0'", StringComparison.Ordinal))
             .Attribute("Version")!.Value;
         Assert.Contains($"`Microsoft.Extensions.Logging.Abstractions` {version} or later", page, StringComparison.Ordinal);
 
