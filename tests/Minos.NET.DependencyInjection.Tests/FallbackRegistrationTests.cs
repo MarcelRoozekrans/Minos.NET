@@ -94,8 +94,80 @@ public sealed class FallbackRegistrationTests
 
         var ex = Assert.Throws<InvalidOperationException>(() => provider.GetRequiredKeyedService<IDecisionClient>("a"));
 
-        Assert.Contains("cycle", ex.Message, StringComparison.Ordinal);
-        Assert.Matches("'[ab]'", ex.Message);
+        Assert.Equal(
+            "UseFallback found a cycle: the decision client 'a' leads back to itself through the clients it escalates or falls back to.",
+            ex.Message);
+    }
+
+    [Fact]
+    public void A_builder_outside_the_container_resolves_its_keyed_steps_from_the_services_passed_to_Build()
+    {
+        var backup = new TestClient(fail: false);
+        var services = new ServiceCollection();
+        services.AddDecisionClient("backup", _ => backup);
+        using var provider = services.BuildServiceProvider();
+        var builder = new DecisionClientBuilder(new TestClient(fail: true)).UseFallback(new KeyedFallbackStep("backup", TimeSpan.Zero));
+
+        using var client = builder.Build(provider);
+
+        var step = Assert.Single(client.GetService<FallbackOptions>()!.Steps);
+        Assert.Equal("backup", step.Name);
+        Assert.Same(provider.GetRequiredKeyedService<IDecisionClient>("backup"), step.Client);
+    }
+
+    [Fact]
+    public void The_same_key_in_another_container_is_not_a_cycle()
+    {
+        // P's client 'b' builds by resolving Q's client 'c', which falls back to Q's own 'b': the chain is acyclic, though
+        // both containers use the key 'b' and the resolution runs on one thread.
+        var other = new ServiceCollection();
+        other.AddDecisionClient("b", _ => new TestClient(fail: true));
+        other.AddDecisionClient("c", _ => new TestClient(fail: true)).UseFallback(new KeyedFallbackStep("b", TimeSpan.Zero));
+        using var q = other.BuildServiceProvider();
+        var services = new ServiceCollection();
+        services.AddDecisionClient("a", _ => new TestClient(fail: true)).UseEscalation("b");
+        services.AddDecisionClient("b", _ => q.GetRequiredKeyedService<IDecisionClient>("c"));
+        using var provider = services.BuildServiceProvider();
+
+        var client = provider.GetRequiredKeyedService<IDecisionClient>("a");
+
+        Assert.NotNull(client);
+    }
+
+    [Fact]
+    public void Value_equal_providers_are_still_told_apart()
+    {
+        // P's 'b' builds a fallback pipeline against Q, whose own 'b' is a leaf. P and Q compare equal by value, so only
+        // reference identity keeps this acyclic chain from looking like a cycle.
+        var leaf = new ServiceCollection();
+        leaf.AddDecisionClient("b", _ => new TestClient(fail: false));
+        using var qInner = leaf.BuildServiceProvider();
+        var q = new ValueEqualProvider(qInner);
+        var outer = new ServiceCollection();
+        outer.AddDecisionClient("b", _ => new DecisionClientBuilder(new TestClient(fail: true))
+            .UseFallback(new KeyedFallbackStep("b", TimeSpan.Zero))
+            .Build(q));
+        using var pInner = outer.BuildServiceProvider();
+        var p = new ValueEqualProvider(pInner);
+
+        using var client = new DecisionClientBuilder(new TestClient(fail: true)).UseEscalation("b").Build(p);
+
+        Assert.NotNull(client);
+    }
+
+    [Fact]
+    public void A_cycle_through_escalation_and_fallback_throws_naming_the_key()
+    {
+        var services = new ServiceCollection();
+        services.AddDecisionClient("a", _ => new TestClient(fail: true)).UseEscalation("b");
+        services.AddDecisionClient("b", _ => new TestClient(fail: true)).UseFallback(new KeyedFallbackStep("a", TimeSpan.Zero));
+        using var provider = services.BuildServiceProvider();
+
+        var ex = Assert.Throws<InvalidOperationException>(() => provider.GetRequiredKeyedService<IDecisionClient>("a"));
+
+        Assert.Equal(
+            "UseFallback found a cycle: the decision client 'a' leads back to itself through the clients it escalates or falls back to.",
+            ex.Message);
     }
 
     [Theory]
@@ -109,6 +181,20 @@ public sealed class FallbackRegistrationTests
             () => builder.UseFallback(new KeyedFallbackStep("ok", TimeSpan.Zero), new KeyedFallbackStep(key!, TimeSpan.Zero)));
 
         Assert.Contains("index 1", ex.Message, StringComparison.Ordinal);
+    }
+
+    // Wraps a container and claims equality with every other wrapper, as a provider that overrides Equals could.
+    private sealed class ValueEqualProvider(ServiceProvider inner) : IKeyedServiceProvider
+    {
+        public object? GetService(Type serviceType) => inner.GetService(serviceType);
+
+        public object? GetKeyedService(Type serviceType, object? serviceKey) => inner.GetKeyedService(serviceType, serviceKey);
+
+        public object GetRequiredKeyedService(Type serviceType, object? serviceKey) => inner.GetRequiredKeyedService(serviceType, serviceKey);
+
+        public override bool Equals(object? obj) => obj is ValueEqualProvider;
+
+        public override int GetHashCode() => 0;
     }
 
     private sealed class TestClient(bool fail) : IDecisionClient

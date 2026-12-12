@@ -67,8 +67,10 @@ public sealed class GettingStartedTests
 
         Assert.Contains("<PackageReference Include=\"Microsoft.Extensions.Logging.Abstractions\" />", project, StringComparison.Ordinal);
         Assert.Contains("<PackageReference Include=\"Microsoft.Extensions.Logging.Abstractions\" />", systemOne, StringComparison.Ordinal);
-        Assert.Contains("<PackageVersion Include=\"Microsoft.Extensions.Logging.Abstractions\" Version=\"10.0.0\" />", packages, StringComparison.Ordinal);
-        Assert.Contains("`Microsoft.Extensions.Logging.Abstractions` 10.0.0 or later", page, StringComparison.Ordinal);
+        var version = System.Xml.Linq.XDocument.Parse(packages).Descendants("PackageVersion")
+            .Single(e => string.Equals((string?)e.Attribute("Include"), "Microsoft.Extensions.Logging.Abstractions", StringComparison.Ordinal))
+            .Attribute("Version")!.Value;
+        Assert.Contains($"`Microsoft.Extensions.Logging.Abstractions` {version} or later", page, StringComparison.Ordinal);
 
         Assert.Contains("NuGet still flows the analyzers", project, StringComparison.Ordinal);
         Assert.Contains("NuGet may still flow the analyzer", project, StringComparison.Ordinal);

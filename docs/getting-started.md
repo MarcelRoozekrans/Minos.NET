@@ -70,7 +70,7 @@ Two optional pipeline stages ship as their own packages: `Minos.NET.Caching` for
 
 ### What the packages bring with them
 
-`Minos.NET` has one runtime dependency from Microsoft, `Microsoft.Extensions.Logging.Abstractions` 10.0.0 or later, for
+`Minos.NET` has one runtime dependency from Microsoft, `Microsoft.Extensions.Logging.Abstractions` 11.0.1 or later, for
 the logging interfaces that [the client's logging](observability.md#logging) uses. Its other runtime dependencies are
 ZeroAlloc libraries. `Minos.NET.SystemOne` adds `Microsoft.Extensions.Http` and
 `Microsoft.Extensions.Options.ConfigurationExtensions`, for the `IHttpClientFactory` and the configuration binding of

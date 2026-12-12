@@ -1,6 +1,15 @@
-# Session State — 2026-12-11 (Milestone 11: Phase 11.3 released in 2.1.0; milestone audit is next)
+# Session State — 2026-12-12 (2.1.1 release; Microsoft v11 dependencies for 2.2.0 before Dec 15)
 
-**Date:** 2026-12-11
+**Date:** 2026-12-12
+
+## Resume here (2026-12-12)
+- **Deadline:** a release that includes the Microsoft v11 dependencies must be on NuGet before Tuesday 2026-12-15. Microsoft's .NET Blog post that day lists Minos as the community implementation for SystemOne-type models.
+- **Merged 2026-12-12:** #395 ZeroAlloc shipped dependencies to their majors, #428, #429 Decisions validation baseline 2.1.0, #431 dropped the dead `Microsoft.AspNetCore.WebUtilities` pin, #432 dependencies float: Renovate's exact-version floor rules are gone, and only the Roslyn 5.0.0 pin stays. Shipped Microsoft packages and ZeroAlloc.Telemetry now reach the changelog as `deps`. The pack tests compare nuspec versions with `Directory.Packages.props`. The libraries keep `net10.0;net11.0`, so every dependency must keep a `net10.0` build.
+- **2.1.1 released:** #430 merged 2026-12-12 08:26; v2.1.1 tagged; the dispatched CI run 48952253820 passed, publish-nuget included, and pushed all eleven packages at 08:34.
+- **In progress, branch `chore/microsoft-v11-deps`:** one `deps:` PR that replaces Renovate #433, #435 and #358. Every Microsoft package moves to 11.0.1, the testing packages to 11.1.0 and System.CommandLine to 3.0.1, which needed no code change. The install-note test now reads the Logging.Abstractions version from `Directory.Packages.props`. DI 11 detects a keyed factory cycle itself, one hop before Minos's guard, and names only the service type; DI 10 never detected it. `KeyedClientResolver` now records the client being built as well as its target, in one set shared by escalation and fallback, so Minos stops the cycle first and names the key. Next: merge when CI is green and CodeRabbit approves, close #433, #435 and #358 as replaced, then follow the release PR; the maintainer merges that one.
+- **Not before Tuesday:** Renovate #370 and #434, ZeroAlloc.Telemetry 1.14.2 and 2.0.1. From 1.12 a cancelled call leaves the span status `Unset` instead of `Error`. That changes Minos's telemetry and needs the maintainer's decision, together with #389.
+- **Beta label on Extensions.AI.Decisions:** kept while `Microsoft.Extensions.AI.Abstractions` marks the decision types `MEAI001`, as 11.1.0 still does. Drop it once a release removes the marker; Microsoft may ship one with the Dec 15 announcement.
+- **Local gotcha:** this checkout's remote is lowercase `minos.net`, so the five `ShipsEachDll_WithAnEmbeddedPdbAndASourceLinkMap` pack tests fail locally on SourceLink URL casing. CI is unaffected.
 
 ## Resume here (2026-12-11)
 - **Phase 11.3 is released.** #426 merged as `7446289`; release PR #427 merged as `deb635c`; v2.1.0 is tagged, and publish-nuget pushed all eleven packages at 2.1.0, `Minos.NET.Extensions.AI.Decisions` among them. #352 and #415 are closed; the reporter was thanked on #415.

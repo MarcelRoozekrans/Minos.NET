@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Minos.DependencyInjection;
 
 namespace Minos;
 
@@ -67,42 +68,17 @@ public static class KeyedFallbackDecisionClientBuilderExtensions
             }
         }
 
+        var ownerKey = (builder as DecisionClientServiceBuilder)?.Name;
         return builder.UseFallback(services =>
         {
             var options = new FallbackOptions();
             configure?.Invoke(options);
             foreach (var step in copy)
             {
-                options.Steps.Add(new FallbackStep(step.Key, Resolve(services, step.Key)) { ExpectedLatency = step.ExpectedLatency });
+                options.Steps.Add(new FallbackStep(step.Key, KeyedClientResolver.Resolve(services, ownerKey, step.Key, "UseFallback")) { ExpectedLatency = step.ExpectedLatency });
             }
 
             return options;
         });
-    }
-
-    // The keys whose clients this thread is resolving. A keyed client is a factory registration, whose cycles the container
-    // does not detect, and it builds its pipeline synchronously on the resolving thread, so a key met again is a cycle.
-    [ThreadStatic]
-    private static HashSet<string>? t_resolving;
-
-    private static IDecisionClient Resolve(IServiceProvider services, string key)
-    {
-        var resolving = t_resolving ??= new HashSet<string>(StringComparer.Ordinal);
-        if (!resolving.Add(key))
-        {
-            throw new InvalidOperationException(
-                $"UseFallback found a cycle: the decision client '{key}' falls back to itself through other clients.");
-        }
-
-        try
-        {
-            return (services is IKeyedServiceProvider keyed ? keyed.GetKeyedService(typeof(IDecisionClient), key) as IDecisionClient : null)
-                ?? throw new InvalidOperationException(
-                    $"UseFallback found no decision client keyed '{key}': register one with AddDecisionClient(\"{key}\", …) in the services passed to Build.");
-        }
-        finally
-        {
-            resolving.Remove(key);
-        }
     }
 }
