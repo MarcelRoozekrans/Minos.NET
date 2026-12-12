@@ -42,12 +42,14 @@
 
   <!--
     The SDK falls back to CompatibilitySuppressions.xml beside the csproj when the ApiCompatSuppressionFile item is
-    empty, so a committed file with the default name would suppress breaks for every major. Refused here.
+    empty, which it is whenever no per-major file applies: with no baselines file, for an unpublished package, or for a
+    major without a file. A committed file with the default name would then suppress the compatibility checks and the
+    breaks against every major, so it is refused wherever package validation runs, baseline or not.
   -->
   <Target Name="MinosRefuseDefaultSuppressionFile"
           BeforeTargets="CollectApiCompatInputs;RunPackageValidation"
-          Condition="'$(PackageValidationBaselineVersion)' != ''">
+          Condition="'$(EnablePackageValidation)' == 'true'">
     <Error Condition="Exists('$(MSBuildProjectDirectory)/CompatibilitySuppressions.xml')"
-           Text="$(MSBuildProjectDirectory)/CompatibilitySuppressions.xml is the SDK default suppression file and would suppress breaks against every baseline major. Rename it to CompatibilitySuppressions.$(PackageValidationBaselineVersion.Split('.')[0]).x.xml." />
+           Text="$(MSBuildProjectDirectory)/CompatibilitySuppressions.xml is the SDK default suppression file and would suppress breaks against every baseline major. Name it CompatibilitySuppressions.&lt;major&gt;.x.xml, after the major of the baseline it was written against." />
   </Target>
 </Project>
