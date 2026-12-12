@@ -1,6 +1,19 @@
-# Session State — 2026-12-11 (Milestone 11: Phase 11.3 released in 2.1.0; milestone audit is next)
+# Session State — 2026-12-12 (2.1.1 release; Microsoft v11 dependencies for 2.2.0 before Dec 15)
 
-**Date:** 2026-12-11
+**Date:** 2026-12-12
+
+## Resume here (2026-12-12)
+- **Deadline:** a release that includes the Microsoft v11 dependencies must be on NuGet before Tuesday 2026-12-15. Microsoft's .NET Blog post that day lists Minos as the community implementation for SystemOne-type models.
+- **Merged 2026-12-12:** #395 ZeroAlloc shipped dependencies to their majors, #428, #429 Decisions validation baseline 2.1.0, #431 dropped the dead `Microsoft.AspNetCore.WebUtilities` pin, #432 dependencies float: Renovate's exact-version floor rules are gone, and only the Roslyn 5.0.0 pin stays. Shipped Microsoft packages and ZeroAlloc.Telemetry now reach the changelog as `deps`. The pack tests compare nuspec versions with `Directory.Packages.props`. The libraries keep `net10.0;net11.0`, so every dependency must keep a `net10.0` build.
+- **Release PR #430, 2.1.1:** the maintainer merges it; `codecov/project` never reports on release PRs. **Check first:** v2.1.1 is tagged, the publish-nuget run passed and nuget.org lists 2.1.1.
+- **Next, on branch `chore/microsoft-v11-deps`:** one PR that replaces Renovate #433, #435 and #358, so all Microsoft packages move to v11 together:
+  1. Take the version bumps from #435, shipped packages to 11.0.1, and #358, test and tool packages to 11.x and System.CommandLine 3.0.1. Apart, #435 fails with NU1605 in `samples/Minos.NET.AotSmoke`: shipped 11.0.1 against test packages still on 10.0.16.
+  2. Fix `Minos.Docs.Tests.GettingStartedTests.TheInstallNote_MatchesThePackagesDependencies`: the install note in `docs/getting-started.md` names the old dependency versions. This is #433's only failure.
+  3. Fix the DI tests `EscalationRegistrationTests.A_cycle_between_keyed_clients_throws_naming_the_key` and `FallbackRegistrationTests.A_cycle_between_keyed_clients_throws_naming_a_key`: Microsoft.Extensions.DependencyInjection 11 words the cycle exception differently, so the asserted substring is missing. Find out what the message now says before changing the assertion.
+  4. Check `pack-validate`, `aot-smoke` and the System.CommandLine 3.0 API in `Minos.NET.Tool`. Use a `deps:` commit so release-please opens 2.1.2 or 2.2.0, then close #433, #435 and #358 as replaced.
+- **Not before Tuesday:** Renovate #370 and #434, ZeroAlloc.Telemetry 1.14.2 and 2.0.1. From 1.12 a cancelled call leaves the span status `Unset` instead of `Error`. That changes Minos's telemetry and needs the maintainer's decision, together with #389.
+- **Beta label on Extensions.AI.Decisions:** kept while `Microsoft.Extensions.AI.Abstractions` marks the decision types `MEAI001`, as 11.1.0 still does. Drop it once a release removes the marker; Microsoft may ship one with the Dec 15 announcement.
+- **Local gotcha:** this checkout's remote is lowercase `minos.net`, so the five `ShipsEachDll_WithAnEmbeddedPdbAndASourceLinkMap` pack tests fail locally on SourceLink URL casing. CI is unaffected.
 
 ## Resume here (2026-12-11)
 - **Phase 11.3 is released.** #426 merged as `7446289`; release PR #427 merged as `deb635c`; v2.1.0 is tagged, and publish-nuget pushed all eleven packages at 2.1.0, `Minos.NET.Extensions.AI.Decisions` among them. #352 and #415 are closed; the reporter was thanked on #415.
