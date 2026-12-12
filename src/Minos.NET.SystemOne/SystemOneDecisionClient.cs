@@ -331,7 +331,7 @@ public sealed class SystemOneDecisionClient : IDecisionClient
     /// <inheritdoc />
     /// <remarks>
     /// Returns this client for a type it is, a new <see cref="DecisionRetryOptions"/> from its retry settings, a new
-    /// <see cref="DecisionCapabilities"/> with its resolved capabilities, every property set, its
+    /// <see cref="DecisionCapabilities"/> with its resolved capabilities, where a null limit means none, its
     /// <see cref="DecisionClientMetadata"/>, then whatever its pipeline's stages return, such as
     /// <see cref="RetryingDecisionClient"/>.
     /// </remarks>

@@ -177,7 +177,7 @@ public sealed class ChatDecisionClient : IDecisionClient
     /// <inheritdoc />
     /// <remarks>
     /// Returns this client for a type it is, a new <see cref="DecisionCapabilities"/> with its resolved capabilities,
-    /// every property set, and its <see cref="DecisionClientMetadata"/>: the chat client's provider name, endpoint and
+    /// where a null limit means none, and its <see cref="DecisionClientMetadata"/>: the chat client's provider name, endpoint and
     /// default model, with <see cref="ChatDecisionClientOptions.Model"/> in place of the model when set, and
     /// <c>unknown</c> as the provider name when the chat client gives none. Its <see cref="DecisionClientMetadata.CacheScope"/>
     /// is the <see cref="ChatDecisionClientOptions.ProbabilityMode"/> in lowercase: <c>auto</c>, <c>logprobs</c> or

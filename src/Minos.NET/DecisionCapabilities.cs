@@ -15,7 +15,9 @@ namespace Minos;
 /// first failure's. A protocol package's raw call is not checked.
 /// </para>
 /// <para>
-/// A client's <c>GetService</c> returns the resolved values, every property set, as a new instance on each call.
+/// A client's <c>GetService</c> returns the resolved values as a new instance on each call. There every property is set
+/// except <see cref="MaxQuestions"/> and <see cref="MaxChoiceOptions"/>, which are <see langword="null"/> when the
+/// provider has no limit.
 /// </para>
 /// <para>
 /// A client checks the values when it is created and throws <see cref="ArgumentException"/> for one out of range.
@@ -29,10 +31,18 @@ public sealed class DecisionCapabilities
     /// </summary>
     public QuestionKinds? QuestionKinds { get; set; }
 
-    /// <summary>Gets or sets the most questions one request may ask. When set, it must be at least 1. Left <see langword="null"/>, it takes the provider's default.</summary>
+    /// <summary>
+    /// Gets or sets the most questions one request may ask. When set, it must be at least 1. Left <see langword="null"/>,
+    /// it takes the provider's default. On the resolved capabilities a client's <c>GetService</c> returns,
+    /// <see langword="null"/> means there is no limit.
+    /// </summary>
     public int? MaxQuestions { get; set; }
 
-    /// <summary>Gets or sets the most options one Choice question may have. When set, it must be at least 2. Left <see langword="null"/>, it takes the provider's default.</summary>
+    /// <summary>
+    /// Gets or sets the most options one Choice question may have. When set, it must be at least 2. Left
+    /// <see langword="null"/>, it takes the provider's default. On the resolved capabilities a client's <c>GetService</c>
+    /// returns, <see langword="null"/> means there is no limit.
+    /// </summary>
     public int? MaxChoiceOptions { get; set; }
 
     /// <summary>
