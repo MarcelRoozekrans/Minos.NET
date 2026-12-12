@@ -82,21 +82,21 @@ public sealed class SystemOnePackageTests : IClassFixture<SystemOnePackFixture>
             ],
             dependencies.Select(dependency => (string)dependency.Attribute("id")!).Order(StringComparer.Ordinal).ToArray());
 
-        // The Minos packages are packed at the same version; release-please versions every package together. The
-        // Microsoft floors are the first .NET 10 release.
+        // The Minos packages are packed at the same version; release-please versions every package together.
+        // The Microsoft packages carry the version Directory.Packages.props sets.
         Assert.Equal(_fixture.PackageVersion, Version(dependencies, "Minos.NET"));
         Assert.Equal(_fixture.PackageVersion, Version(dependencies, "Minos.NET.DependencyInjection"));
-        Assert.Equal("10.0.0", Version(dependencies, "Microsoft.Extensions.Logging.Abstractions"));
-        Assert.Equal("10.0.0", Version(dependencies, "Microsoft.Extensions.Http"));
-        Assert.Equal("10.0.0", Version(dependencies, "Microsoft.Extensions.Options.ConfigurationExtensions"));
+        Assert.Equal(PackedProject.CentralVersion("Microsoft.Extensions.Logging.Abstractions"), Version(dependencies, "Microsoft.Extensions.Logging.Abstractions"));
+        Assert.Equal(PackedProject.CentralVersion("Microsoft.Extensions.Http"), Version(dependencies, "Microsoft.Extensions.Http"));
+        Assert.Equal(PackedProject.CentralVersion("Microsoft.Extensions.Options.ConfigurationExtensions"), Version(dependencies, "Microsoft.Extensions.Options.ConfigurationExtensions"));
     }
 
     [Fact]
-    public void TelemetryDependency_IsTheFloor_AndExcludesBuildAndAnalyzers()
+    public void TelemetryDependency_IsTheCentralVersion_AndExcludesBuildAndAnalyzers()
     {
         var dependency = PackageContentTests.AssertExcludesBuildAndAnalyzers(_fixture.NuspecPath, "ZeroAlloc.Telemetry");
 
-        Assert.Equal("1.11.0", (string?)dependency.Attribute("version"));
+        Assert.Equal(PackedProject.CentralVersion("ZeroAlloc.Telemetry"), (string?)dependency.Attribute("version"));
     }
 
     // The shared metadata, with the protocol package's own tags after the shared ones: the vendor tags live here, not

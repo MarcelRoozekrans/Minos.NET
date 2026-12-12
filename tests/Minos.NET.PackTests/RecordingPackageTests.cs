@@ -84,10 +84,10 @@ public sealed class RecordingPackageTests : IClassFixture<RecordingPackFixture>
             ],
             dependencies.Select(dependency => (string)dependency.Attribute("id")!).Order(StringComparer.Ordinal).ToArray());
 
-        // Minos.NET is packed at the same version; release-please versions every package together. The Microsoft floor is
-        // the first .NET 10 release.
+        // Minos.NET is packed at the same version; release-please versions every package together.
+        // The Microsoft packages carry the version Directory.Packages.props sets.
         Assert.Equal(_fixture.PackageVersion, Version(dependencies, "Minos.NET"));
-        Assert.Equal("10.0.0", Version(dependencies, "Microsoft.Extensions.Logging.Abstractions"));
+        Assert.Equal(PackedProject.CentralVersion("Microsoft.Extensions.Logging.Abstractions"), Version(dependencies, "Microsoft.Extensions.Logging.Abstractions"));
     }
 
     [Fact]

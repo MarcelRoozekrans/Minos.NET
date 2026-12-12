@@ -46,51 +46,45 @@
     <PackageVersion Include="ZeroAlloc.Rest" Version="4.0.2" />
     <PackageVersion Include="ZeroAlloc.Rest.SystemTextJson" Version="4.0.2" />
     <PackageVersion Include="ZeroAlloc.Results" Version="2.0.0" />
-    <!-- Telemetry: the attributes at run time, and the proxy generator bundled at analyzers/dotnet/cs. 1.11.0 is the floor: it sets error.type on the exception path and can leave the exception message out of the span status, #184. -->
+    <!-- Telemetry: the attributes at run time, and the proxy generator bundled at analyzers/dotnet/cs. At least 1.11.0: it sets error.type on the exception path and can leave the exception message out of the span status, #184. -->
     <PackageVersion Include="ZeroAlloc.Telemetry" Version="1.11.0" />
     <!--
-      Logging: the library's floor is the first .NET 10 release, so consumers on any 10.0.x resolve without a conflict.
-      Microsoft.Extensions.Logging, for the tests' and the AOT smoke app's LoggerFactory, follows Diagnostics.Testing's
-      own floor, 10.0.12: a lower direct reference would be an NU1605 downgrade.
+      Logging: Abstractions ships with the library. Microsoft.Extensions.Logging is for the tests' and the AOT smoke app's
+      LoggerFactory. Both float with Renovate, as every Microsoft package here does; each still ships a net10.0 build.
     -->
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.0" />
     <PackageVersion Include="Microsoft.Extensions.Logging" Version="10.0.16" />
     <!--
-      Test and smoke-app only: a generic host for the startup validation tests, and in-memory configuration. They follow
-      Microsoft.Extensions.Logging's 10.0.12, so nothing they bring is an NU1605 downgrade.
+      Test and smoke-app only: a generic host for the startup validation tests, and in-memory configuration.
     -->
     <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.16" />
-    <!-- Sample only: the chat-client sample's ServiceCollection, without a host. It follows Hosting's 10.0.14. -->
+    <!-- Sample only: the chat-client sample's ServiceCollection, without a host. -->
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
     <!-- The docs tests only: compiles the observability page's OpenTelemetry wiring. The library takes no OpenTelemetry
       dependency. -->
     <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
     <PackageVersion Include="Microsoft.Extensions.Configuration" Version="10.0.16" />
     <!--
-      The SystemOne package's IHttpClientFactory and AddHttpClient. Its floor is the first .NET 10 release, as for
-      Logging.Abstractions, so consumers on any 10.0.x resolve without a conflict.
+      The SystemOne package's IHttpClientFactory and AddHttpClient.
     -->
     <PackageVersion Include="Microsoft.Extensions.Http" Version="10.0.0" />
     <!--
-      The DI package's IServiceCollection and TryAdd extensions. Its floor follows the core package's
-      ZeroAlloc.Resilience, which requires 10.0.13 since 3.3.6: a lower direct reference would be an NU1605 downgrade.
+      The DI package's IServiceCollection and TryAdd extensions.
     -->
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.13" />
     <!--
       The SystemOne package's Bind over IConfiguration. It brings Configuration.Binder, whose source generator the
-      SystemOne package enables so binding uses no reflection. Its floor is the first .NET 10 release, as for
-      Microsoft.Extensions.Http.
+      SystemOne package enables so binding uses no reflection.
     -->
     <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.0" />
     <!--
-      The caching package's IMemoryCache and IDistributedCache. Its floor is the first .NET 10 release, as for the other
-      Microsoft packages. Not HybridCache: every app that calls AddHybridCache gets AOT warnings from its reflection-based
+      The caching package's IMemoryCache and IDistributedCache. Not HybridCache: every app that calls AddHybridCache gets AOT warnings from its reflection-based
       JSON serializer factory, dotnet/extensions#5624.
     -->
     <PackageVersion Include="Microsoft.Extensions.Caching.Abstractions" Version="10.0.0" />
     <!-- Test and smoke-app only: MemoryCache and MemoryDistributedCache, through AddMemoryCache and AddDistributedMemoryCache. -->
     <PackageVersion Include="Microsoft.Extensions.Caching.Memory" Version="10.0.16" />
-    <!-- The rate-limiting package's RateLimiter. Its floor is the first .NET 10 release, as for the other Microsoft packages. -->
+    <!-- The rate-limiting package's RateLimiter. -->
     <PackageVersion Include="System.Threading.RateLimiting" Version="10.0.0" />
     <!-- Runtime question set validation: its generators validate Minos.NET's own specs; NuGet still flows them to consumers, where they stay inert, NuGet/Home#6720 -->
     <PackageVersion Include="ZeroAlloc.Validation" Version="3.0.1" />

@@ -91,9 +91,12 @@ dotnet test tests/Minos.NET.Tests -c Release --filter "FullyQualifiedName~Decisi
 - Exception to the repo-wide `net10.0;net11.0` default: `benchmarks/Minos.NET.Benchmarks` and
   `Minos.NET.Benchmarks.Compare` target `net10.0` only, because BenchmarkDotNet 0.15.8 cannot run on
   `net11.0`. Move them to `MinosAppTargetFramework` once a stable release supports it.
-- Package versions are central, in `Directory.Packages.props`. A `10.0.0` floor on a Microsoft.Extensions
-  package is deliberate, so every .NET 10 consumer resolves; read its comment before raising it.
-- The generator and analyzers compile against Roslyn 5.0.0 (the first .NET 10 compiler) on purpose.
+- Package versions are central, in `Directory.Packages.props`, and float: Renovate keeps every dependency on its
+  latest release. The libraries support the current LTS and the newest STS, `net10.0` and `net11.0`, so a
+  dependency must keep a `net10.0` or `netstandard2.0` build; the `net10.0` build in CI catches one that drops it.
+  The pack tests compare each nuspec dependency with the central version, not with a fixed number.
+- The one pin: the generator and analyzers compile against Roslyn 5.0.0 (the first .NET 10 compiler), so every
+  .NET 10 SDK can load them.
 - Every C# block in `docs/` is generated from `tests/Minos.NET.Docs.Tests` by `mdsnippets`. Edit the test
   source and rerun `dotnet mdsnippets`; do not edit a block in the Markdown.
 - Commit scopes are limited by `.commitlintrc.yml`: `core`, `generator`, `di`, `systemone`, `openai`,
