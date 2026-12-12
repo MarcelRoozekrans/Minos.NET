@@ -191,7 +191,9 @@ internal sealed class ShadowRunner
             Orphan(call);
             return null;
         }
-        catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+        // The shadow's own timeout, whatever the candidate throws from it: a call that faulted from the cancellation before
+        // the wait began reaches here as its own exception, not as the wait's OperationCanceledException.
+        catch (Exception) when (timeout.IsCancellationRequested && !stopping.IsCancellationRequested)
         {
             Orphan(call);
             return Failure(request, time.GetElapsedTime(timestamp), DecisionErrorKind.Timeout, null);

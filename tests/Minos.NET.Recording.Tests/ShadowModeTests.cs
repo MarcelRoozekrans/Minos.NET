@@ -746,6 +746,28 @@ public sealed class ShadowModeTests
     }
 
     [Fact]
+    public async Task CandidateFaultingOnTheTimeoutBeforeTheWait_IsRecordedAsTimeout()
+    {
+        var time = new FakeTimeProvider(TestRecords.T0);
+        var sink = new InMemoryDecisionRecordSink();
+        var (recorder, _, factory) = Recorder(sink, time: time);
+
+        // The candidate passes the timeout itself, so its call has faulted before the stage starts waiting on it.
+        var candidate = new FaultingOnCancellation(() => time.Advance(TimeSpan.FromSeconds(3) + TimeSpan.FromMilliseconds(1)));
+        using (factory)
+        await using (recorder)
+        {
+            using var client = Pipeline(new ScriptedClient(Metadata), recorder, new ShadowOptions(candidate, 10) { Timeout = TimeSpan.FromSeconds(3) });
+
+            await client.EvaluateAsync(Request());
+
+            var shadow = (await WaitShadowedAsync(recorder, sink)).Shadow!;
+            Assert.True(candidate.Faulted);
+            Assert.Equal(DecisionErrorKind.Timeout, shadow.ErrorKind);
+        }
+    }
+
+    [Fact]
     public async Task ShadowOptions_RejectsBadArguments()
     {
         var candidate = new ShadowCandidate();
@@ -781,8 +803,11 @@ public sealed class ShadowModeTests
         }
     }
 
-    /// <summary>A candidate whose call faults from its token's cancellation callback, after the stage's wait was cancelled.</summary>
-    private sealed class FaultingOnCancellation : IDecisionClient
+    /// <summary>
+    /// A candidate whose call faults from its token's cancellation callback. It runs <c>afterRegistering</c>, if given, once the
+    /// callback is registered and before it returns the call.
+    /// </summary>
+    private sealed class FaultingOnCancellation(Action? afterRegistering = null) : IDecisionClient
     {
         private int _faulted;
 
@@ -800,6 +825,7 @@ public sealed class ShadowModeTests
                 call.TrySetException(new InvalidOperationException("FAULT-SENTINEL"));
                 Volatile.Write(ref _faulted, 1);
             });
+            afterRegistering?.Invoke();
             Started.TrySetResult();
             return new(call.Task);
         }
