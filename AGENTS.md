@@ -83,17 +83,20 @@ dotnet test tests/Minos.NET.Tests -c Release --filter "FullyQualifiedName~Decisi
   move the entries with `tools/release/ship_release_tracking.py`.
 - Package validation should compare each package with its last release (product-line ADR-252). Today it
   still compares with the first nuget.org version: the baseline is 1.0.1, set in `Directory.Build.targets`;
-  `Evaluation` (1.2.0), `Recording` (1.3.0) and `Extensions.AI` (1.5.0) set their own
-  `PackageValidationBaselineVersion` in their csproj. `Extensions.AI.Decisions` has not shipped, so it sets
+  `Evaluation` (1.2.0), `Recording` (1.3.0), `Extensions.AI` (1.5.0) and `Extensions.AI.Decisions` (2.1.0) set
+  their own `PackageValidationBaselineVersion` in their csproj. A library that has not shipped sets
   `MinosNoValidationBaseline` until its first release. Moving every baseline to the last release is tracked in #390.
 - An application project clears `TargetFrameworks` and sets `TargetFramework` to
   `$(MinosAppTargetFramework)`; `dotnet publish` refuses `TargetFrameworks`.
 - Exception to the repo-wide `net10.0;net11.0` default: `benchmarks/Minos.NET.Benchmarks` and
   `Minos.NET.Benchmarks.Compare` target `net10.0` only, because BenchmarkDotNet 0.15.8 cannot run on
   `net11.0`. Move them to `MinosAppTargetFramework` once a stable release supports it.
-- Package versions are central, in `Directory.Packages.props`. A `10.0.0` floor on a Microsoft.Extensions
-  package is deliberate, so every .NET 10 consumer resolves; read its comment before raising it.
-- The generator and analyzers compile against Roslyn 5.0.0 (the first .NET 10 compiler) on purpose.
+- Package versions are central, in `Directory.Packages.props`, and float: Renovate keeps every dependency on its
+  latest release. The libraries support the current LTS and the newest STS, `net10.0` and `net11.0`, so a
+  dependency must keep a `net10.0` or `netstandard2.0` build; the `net10.0` build in CI catches one that drops it.
+  The pack tests compare each nuspec dependency with the central version, not with a fixed number.
+- The one pin: the generator and analyzers compile against Roslyn 5.0.0 (the first .NET 10 compiler), so every
+  .NET 10 SDK can load them.
 - Every C# block in `docs/` is generated from `tests/Minos.NET.Docs.Tests` by `mdsnippets`. Edit the test
   source and rerun `dotnet mdsnippets`; do not edit a block in the Markdown.
 - Commit scopes are limited by `.commitlintrc.yml`: `core`, `generator`, `di`, `systemone`, `openai`,

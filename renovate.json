@@ -16,27 +16,6 @@
       "allowedVersions": "[5.0.0]"
     },
     {
-      "description": "The library's shipped floor for these five is the first .NET 10 release, so a consumer on any 10.0.x servicing release resolves without a conflict; the pack tests assert 10.0.0 in the nuspec. Caching.Abstractions and System.Threading.RateLimiting are the floors of Minos.NET.Caching and Minos.NET.RateLimiting. Microsoft.Extensions.Logging, Hosting, Configuration and Caching.Memory are test and smoke-app only and keep updating. Raising a floor is a deliberate change made by hand, together with the pack tests; the brackets mean exactly 10.0.0",
-      "matchPackageNames": [
-        "Microsoft.Extensions.Logging.Abstractions",
-        "Microsoft.Extensions.Http",
-        "Microsoft.Extensions.Options.ConfigurationExtensions",
-        "Microsoft.Extensions.Caching.Abstractions",
-        "System.Threading.RateLimiting"
-      ],
-      "allowedVersions": "[10.0.0]"
-    },
-    {
-      "description": "Microsoft.Extensions.DependencyInjection.Abstractions 10.0.12 is Minos.NET.DependencyInjection's shipped floor: the version core's ZeroAlloc.Resilience requires, so a lower one would be an NU1605 downgrade and a higher one asks consumers for more than the package needs. The pack tests assert it. Renovate moved it to 10.0.13 in #200, which would have raised the floor of a published package. Raise it by hand, only when ZeroAlloc.Resilience's own floor moves, together with the pack tests; the brackets mean exactly 10.0.12",
-      "matchPackageNames": ["Microsoft.Extensions.DependencyInjection.Abstractions"],
-      "allowedVersions": "[10.0.12]"
-    },
-    {
-      "description": "ZeroAlloc.Telemetry 1.11.0 is the library's shipped floor: it is the first release that sets error.type on the exception path and can leave the exception message out of the span status, and the pack tests assert it. The rest of the ZeroAlloc group keeps updating. Raising the floor is a deliberate change made by hand, together with the pack tests; the brackets mean exactly 1.11.0",
-      "matchPackageNames": ["ZeroAlloc.Telemetry"],
-      "allowedVersions": "[1.11.0]"
-    },
-    {
       "description": "pydantic pins pydantic_core to one exact version, so pydantic_core can only move together with pydantic. Renovate updated it alone in #100, to 2.49.0, which no published pydantic accepts, and the benchmark requirements stopped installing. benchmarks/compare-py/requirements.txt is a full pip freeze: move pydantic, then regenerate the file.",
       "matchFileNames": ["benchmarks/compare-py/requirements.txt"],
       "matchPackageNames": ["pydantic_core", "pydantic-core"],
@@ -66,16 +45,32 @@
       "groupName": "ZeroAlloc"
     },
     {
-      "description": "The ZeroAlloc packages the library ships as dependencies. An update raises the minimum version consumers must take, and one who pins a lower version gets NU1605, so it must reach the changelog: the deps commit type appears under Dependencies and makes a patch release, where chore was hidden. 1.1.0 raised five floors this way with nothing in its notes. ZeroAlloc.Telemetry is pinned by its own rule above. Test and analyzer packages stay in the ZeroAlloc group and stay chore",
+      "description": "The ZeroAlloc packages the library ships as dependencies. An update raises the minimum version consumers must take, and one who pins a lower version gets NU1605, so it must reach the changelog: the deps commit type appears under Dependencies and makes a patch release, where chore was hidden. 1.1.0 raised five versions this way with nothing in its notes. Test and analyzer packages stay in the ZeroAlloc group and stay chore",
       "matchManagers": ["nuget"],
       "matchPackageNames": [
         "ZeroAlloc.Resilience",
         "ZeroAlloc.Rest",
         "ZeroAlloc.Rest.SystemTextJson",
         "ZeroAlloc.Results",
-        "ZeroAlloc.Validation"
+        "ZeroAlloc.Validation",
+        "ZeroAlloc.Telemetry"
       ],
       "groupName": "ZeroAlloc shipped dependencies",
+      "semanticCommitType": "deps",
+      "semanticCommitScope": null
+    },
+    {
+      "description": "The Microsoft packages the library ships as dependencies. They float like every other package; an update raises the minimum version consumers must take, so it must reach the changelog as deps, as for the ZeroAlloc ones above. Their own group keeps them out of the dotnet monorepo group, whose test and tool packages stay chore. Each still ships a net10.0 build, which the libraries need for the current LTS",
+      "matchManagers": ["nuget"],
+      "matchPackageNames": [
+        "Microsoft.Extensions.Logging.Abstractions",
+        "Microsoft.Extensions.Http",
+        "Microsoft.Extensions.Options.ConfigurationExtensions",
+        "Microsoft.Extensions.Caching.Abstractions",
+        "Microsoft.Extensions.DependencyInjection.Abstractions",
+        "System.Threading.RateLimiting"
+      ],
+      "groupName": "Microsoft shipped dependencies",
       "semanticCommitType": "deps",
       "semanticCommitScope": null
     },

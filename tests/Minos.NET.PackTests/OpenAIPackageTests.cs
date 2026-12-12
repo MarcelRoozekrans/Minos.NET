@@ -80,13 +80,13 @@ public sealed class OpenAIPackageTests : IClassFixture<OpenAIPackFixture>
             ],
             dependencies.Select(dependency => (string)dependency.Attribute("id")!).Order(StringComparer.Ordinal).ToArray());
 
-        // The Minos packages are packed at the same version; release-please versions every package together. The
-        // Microsoft floors are the first .NET 10 release.
+        // The Minos packages are packed at the same version; release-please versions every package together.
+        // The Microsoft packages carry the version Directory.Packages.props sets.
         Assert.Equal(_fixture.PackageVersion, Version(dependencies, "Minos.NET"));
         Assert.Equal(_fixture.PackageVersion, Version(dependencies, "Minos.NET.DependencyInjection"));
-        Assert.Equal("10.0.0", Version(dependencies, "Microsoft.Extensions.Logging.Abstractions"));
-        Assert.Equal("10.0.0", Version(dependencies, "Microsoft.Extensions.Http"));
-        Assert.Equal("10.0.0", Version(dependencies, "Microsoft.Extensions.Options.ConfigurationExtensions"));
+        Assert.Equal(PackedProject.CentralVersion("Microsoft.Extensions.Logging.Abstractions"), Version(dependencies, "Microsoft.Extensions.Logging.Abstractions"));
+        Assert.Equal(PackedProject.CentralVersion("Microsoft.Extensions.Http"), Version(dependencies, "Microsoft.Extensions.Http"));
+        Assert.Equal(PackedProject.CentralVersion("Microsoft.Extensions.Options.ConfigurationExtensions"), Version(dependencies, "Microsoft.Extensions.Options.ConfigurationExtensions"));
     }
 
     // The OpenAI package is its own protocol: it neither reaches the System One adapter nor the Rest JSON serializer

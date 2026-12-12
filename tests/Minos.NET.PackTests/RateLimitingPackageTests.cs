@@ -72,10 +72,10 @@ public sealed class RateLimitingPackageTests : IClassFixture<RateLimitingPackFix
             ],
             dependencies.Select(dependency => (string)dependency.Attribute("id")!).Order(StringComparer.Ordinal).ToArray());
 
-        // Minos.NET is packed at the same version; release-please versions every package together. The Microsoft
-        // floor is the first .NET 10 release.
+        // Minos.NET is packed at the same version; release-please versions every package together.
+        // The Microsoft packages carry the version Directory.Packages.props sets.
         Assert.Equal(_fixture.PackageVersion, Version(dependencies, "Minos.NET"));
-        Assert.Equal("10.0.0", Version(dependencies, "System.Threading.RateLimiting"));
+        Assert.Equal(PackedProject.CentralVersion("System.Threading.RateLimiting"), Version(dependencies, "System.Threading.RateLimiting"));
     }
 
     [Fact]

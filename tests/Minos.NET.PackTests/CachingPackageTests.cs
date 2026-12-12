@@ -73,11 +73,11 @@ public sealed class CachingPackageTests : IClassFixture<CachingPackFixture>
             ],
             dependencies.Select(dependency => (string)dependency.Attribute("id")!).Order(StringComparer.Ordinal).ToArray());
 
-        // Minos.NET is packed at the same version; release-please versions every package together. The Microsoft
-        // floors are the first .NET 10 release.
+        // Minos.NET is packed at the same version; release-please versions every package together.
+        // The Microsoft packages carry the version Directory.Packages.props sets.
         Assert.Equal(_fixture.PackageVersion, Version(dependencies, "Minos.NET"));
-        Assert.Equal("10.0.0", Version(dependencies, "Microsoft.Extensions.Caching.Abstractions"));
-        Assert.Equal("10.0.0", Version(dependencies, "Microsoft.Extensions.Logging.Abstractions"));
+        Assert.Equal(PackedProject.CentralVersion("Microsoft.Extensions.Caching.Abstractions"), Version(dependencies, "Microsoft.Extensions.Caching.Abstractions"));
+        Assert.Equal(PackedProject.CentralVersion("Microsoft.Extensions.Logging.Abstractions"), Version(dependencies, "Microsoft.Extensions.Logging.Abstractions"));
     }
 
     [Fact]
@@ -124,7 +124,7 @@ public sealed class CachingPackageTests : IClassFixture<CachingPackFixture>
               </PropertyGroup>
               <ItemGroup>
                 <PackageReference Include="Minos.NET.Caching" Version="{_fixture.PackageVersion}" />
-                <PackageReference Include="Microsoft.Extensions.Caching.Memory" Version="10.0.0" />
+                <PackageReference Include="Microsoft.Extensions.Caching.Memory" Version="{PackedProject.CentralVersion("Microsoft.Extensions.Caching.Memory")}" />
               </ItemGroup>
             </Project>
             """);

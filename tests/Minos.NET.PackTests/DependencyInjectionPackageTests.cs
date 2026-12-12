@@ -64,10 +64,10 @@ public sealed class DependencyInjectionPackageTests : IClassFixture<DependencyIn
             ["Microsoft.Extensions.DependencyInjection.Abstractions", "Minos.NET"],
             dependencies.Select(dependency => (string)dependency.Attribute("id")!).Order(StringComparer.Ordinal).ToArray());
 
-        // The core package is packed at the same version. The Microsoft floor is the one core's ZeroAlloc.Resilience
-        // already requires, so the direct reference is no downgrade.
+        // The core package is packed at the same version. The Microsoft package carries the version
+        // Directory.Packages.props sets.
         Assert.Equal(_fixture.PackageVersion, Version(dependencies, "Minos.NET"));
-        Assert.Equal("10.0.13", Version(dependencies, "Microsoft.Extensions.DependencyInjection.Abstractions"));
+        Assert.Equal(PackedProject.CentralVersion("Microsoft.Extensions.DependencyInjection.Abstractions"), Version(dependencies, "Microsoft.Extensions.DependencyInjection.Abstractions"));
     }
 
     // The shared metadata, with the DI package's own tags after the shared ones.
