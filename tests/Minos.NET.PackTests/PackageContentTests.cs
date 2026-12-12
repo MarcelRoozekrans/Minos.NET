@@ -235,7 +235,7 @@ public sealed class PackageContentTests : IClassFixture<PackFixture>
     }
 
     [Fact]
-    public void LoggingAbstractionsDependency_IsTheFirstDotnet10Release()
+    public void LoggingAbstractionsDependency_IsTheCentralVersion_InTheNet10GroupOnly()
     {
         XNamespace ns = "http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd";
         var nuspec = XDocument.Load(_fixture.NuspecPath);
@@ -246,21 +246,18 @@ public sealed class PackageContentTests : IClassFixture<PackFixture>
             d => string.Equals((string?)d.Attribute("id"), "Microsoft.Extensions.Logging.Abstractions", StringComparison.Ordinal));
         Assert.Equal("net10.0", (string?)dependency.Parent!.Attribute("targetFramework"));
 
-        // A floor, not a pin: 10.0.0 lets a consumer on any .NET 10 servicing release of the extensions resolve it.
-        Assert.Equal("10.0.0", (string?)dependency.Attribute("version"));
+        Assert.Equal(PackedProject.CentralVersion("Microsoft.Extensions.Logging.Abstractions"), (string?)dependency.Attribute("version"));
     }
 
     [Fact]
     public void ValidationDependency_ExcludesBuildAndAnalyzers() => AssertExcludesBuildAndAnalyzers(_fixture.NuspecPath, "ZeroAlloc.Validation");
 
     [Fact]
-    public void TelemetryDependency_IsTheFloor_AndExcludesBuildAndAnalyzers()
+    public void TelemetryDependency_IsTheCentralVersion_AndExcludesBuildAndAnalyzers()
     {
         var dependency = AssertExcludesBuildAndAnalyzers(_fixture.NuspecPath, "ZeroAlloc.Telemetry");
 
-        // 1.11.0 sets error.type on the exception path and can leave the exception message out of the span status.
-        // It also keeps 1.10.0's several [TraceTag] on one parameter, which the endpoint and request tags need.
-        Assert.Equal("1.11.0", (string?)dependency.Attribute("version"));
+        Assert.Equal(PackedProject.CentralVersion("ZeroAlloc.Telemetry"), (string?)dependency.Attribute("version"));
     }
 
     // Finds the nuspec dependency on id and checks that its PrivateAssets keep Build and Analyzers out of consumers.

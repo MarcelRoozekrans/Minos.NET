@@ -125,6 +125,16 @@ internal sealed class PackedProject : IDisposable
         return destination;
     }
 
+    /// <summary>The version <c>Directory.Packages.props</c> sets for <paramref name="id"/>: what the nuspec must carry.</summary>
+    internal static string CentralVersion(string id)
+    {
+        var props = System.Xml.Linq.XDocument.Load(Path.Combine(FindRepoRoot(), "Directory.Packages.props"));
+        var version = props.Descendants("PackageVersion")
+            .SingleOrDefault(p => string.Equals((string?)p.Attribute("Include"), id, StringComparison.Ordinal))
+            ?.Attribute("Version")?.Value;
+        return version ?? throw new InvalidOperationException($"Directory.Packages.props sets no version for '{id}'.");
+    }
+
     internal static string FindRepoRoot()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
