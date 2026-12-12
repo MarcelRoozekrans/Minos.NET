@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.4](https://github.com/MarcelRoozekrans/Minos.NET/compare/v2.1.3...v2.1.4) (2026-12-12)
+
+
+### Bug Fixes
+
+* **deps:** split .NET runtime packages per target framework ([46eb697](https://github.com/MarcelRoozekrans/Minos.NET/commit/46eb69757260e6f4ae24a91c09f209915e52f0e0))
+
 ## [2.1.3](https://github.com/MarcelRoozekrans/Minos.NET/compare/v2.1.2...v2.1.3) (2026-12-12)
 
 
