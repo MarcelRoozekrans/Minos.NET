@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.2](https://github.com/MarcelRoozekrans/Minos.NET/compare/v2.1.1...v2.1.2) (2026-12-12)
+
+
+### Dependencies
+
+* move every Microsoft package to v11 together ([0ec4efa](https://github.com/MarcelRoozekrans/Minos.NET/commit/0ec4efaebe53b255061cf0dfbf2f02a51f148e20))
+
 ## [2.1.1](https://github.com/MarcelRoozekrans/Minos.NET/compare/v2.1.0...v2.1.1) (2026-12-12)
 
 
