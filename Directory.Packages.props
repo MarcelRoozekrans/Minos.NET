@@ -46,7 +46,7 @@
       Logging: Abstractions ships with the library. Microsoft.Extensions.Logging is for the tests' and the AOT smoke app's
       LoggerFactory. Both float with Renovate, as every Microsoft package here does; each still ships a net10.0 build.
     -->
-    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="11.0.1" />
     <PackageVersion Include="Microsoft.Extensions.Logging" Version="10.0.16" />
     <!--
       Test and smoke-app only: a generic host for the startup validation tests, and in-memory configuration.
@@ -61,25 +61,25 @@
     <!--
       The SystemOne package's IHttpClientFactory and AddHttpClient.
     -->
-    <PackageVersion Include="Microsoft.Extensions.Http" Version="10.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.Http" Version="11.0.1" />
     <!--
       The DI package's IServiceCollection and TryAdd extensions.
     -->
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.13" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="11.0.1" />
     <!--
       The SystemOne package's Bind over IConfiguration. It brings Configuration.Binder, whose source generator the
       SystemOne package enables so binding uses no reflection.
     -->
-    <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="11.0.1" />
     <!--
       The caching package's IMemoryCache and IDistributedCache. Not HybridCache: every app that calls AddHybridCache gets AOT warnings from its reflection-based
       JSON serializer factory, dotnet/extensions#5624.
     -->
-    <PackageVersion Include="Microsoft.Extensions.Caching.Abstractions" Version="10.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.Caching.Abstractions" Version="11.0.1" />
     <!-- Test and smoke-app only: MemoryCache and MemoryDistributedCache, through AddMemoryCache and AddDistributedMemoryCache. -->
     <PackageVersion Include="Microsoft.Extensions.Caching.Memory" Version="10.0.16" />
     <!-- The rate-limiting package's RateLimiter. -->
-    <PackageVersion Include="System.Threading.RateLimiting" Version="10.0.0" />
+    <PackageVersion Include="System.Threading.RateLimiting" Version="11.0.1" />
     <!-- Runtime question set validation: its generators validate Minos.NET's own specs; NuGet still flows them to consumers, where they stay inert, NuGet/Home#6720 -->
     <PackageVersion Include="ZeroAlloc.Validation" Version="3.0.1" />
     <!-- The minos tool's command line. Only Minos.NET.Tool references it. -->
