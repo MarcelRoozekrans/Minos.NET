@@ -50,7 +50,7 @@ internal static class Program
         await TelemetryChecks.RetriedEvaluationIsOneSpanOverTwoAttempts().ConfigureAwait(false);
         await TelemetryChecks.TypedEvaluationRecordsItsMetrics().ConfigureAwait(false);
         await TelemetryChecks.FailedEvaluationIsAnError().ConfigureAwait(false);
-        await TelemetryChecks.CancelledEvaluationSetsErrorTypeWithoutItsMessage().ConfigureAwait(false);
+        await TelemetryChecks.CancelledEvaluationLeavesTheSpanUnset().ConfigureAwait(false);
         await DependencyInjectionChecks.ClientsConfiguredFromTheEnvironmentEvaluate().ConfigureAwait(false);
 
         // One group per public type, so together with the checks above every public entry point runs under Native AOT.
