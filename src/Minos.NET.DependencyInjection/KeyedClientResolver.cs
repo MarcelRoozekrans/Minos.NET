@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Minos.DependencyInjection;
@@ -7,8 +8,8 @@ namespace Minos.DependencyInjection;
 // thread, so a key met again on this thread is a cycle. Microsoft.Extensions.DependencyInjection 10 does not detect such
 // a cycle, and 11 reports it naming only the service type, so the guard records the client being built as well as its
 // target: it then sees the cycle one step before the container would resolve the first client again. Each entry pairs the
-// key with the services it is resolved from, so a factory that resolves a client from another container with the same
-// key on this thread is not taken for a cycle.
+// key with the services it is resolved from, compared by reference, so a factory that resolves a client from another
+// container with the same key on this thread is not taken for a cycle, even when the two providers compare equal.
 internal static class KeyedClientResolver
 {
     // Shared by both stages, so a cycle that mixes escalation and fallback is found too.
@@ -17,7 +18,7 @@ internal static class KeyedClientResolver
 
     public static IDecisionClient Resolve(IServiceProvider services, string? ownerKey, string targetKey, string stage)
     {
-        var resolving = t_resolving ??= new HashSet<(IServiceProvider, string)>();
+        var resolving = t_resolving ??= new HashSet<(IServiceProvider, string)>(EntryComparer.Instance);
         var ownerAdded = ownerKey is not null && resolving.Add((services, ownerKey));
         try
         {
@@ -45,5 +46,17 @@ internal static class KeyedClientResolver
                 resolving.Remove((services, ownerKey!));
             }
         }
+    }
+
+    // The services by reference, the key by ordinal. The non-short-circuit & evaluates both, as both are cheap.
+    private sealed class EntryComparer : IEqualityComparer<(IServiceProvider Services, string Key)>
+    {
+        public static readonly EntryComparer Instance = new();
+
+        public bool Equals((IServiceProvider Services, string Key) x, (IServiceProvider Services, string Key) y)
+            => ReferenceEquals(x.Services, y.Services) & string.Equals(x.Key, y.Key, StringComparison.Ordinal);
+
+        public int GetHashCode((IServiceProvider Services, string Key) obj)
+            => HashCode.Combine(RuntimeHelpers.GetHashCode(obj.Services), StringComparer.Ordinal.GetHashCode(obj.Key));
     }
 }

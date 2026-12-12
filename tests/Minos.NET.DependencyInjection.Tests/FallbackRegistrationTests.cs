@@ -135,6 +135,27 @@ public sealed class FallbackRegistrationTests
     }
 
     [Fact]
+    public void Value_equal_providers_are_still_told_apart()
+    {
+        // P's 'b' builds a fallback pipeline against Q, whose own 'b' is a leaf. P and Q compare equal by value, so only
+        // reference identity keeps this acyclic chain from looking like a cycle.
+        var leaf = new ServiceCollection();
+        leaf.AddDecisionClient("b", _ => new TestClient(fail: false));
+        using var qInner = leaf.BuildServiceProvider();
+        var q = new ValueEqualProvider(qInner);
+        var outer = new ServiceCollection();
+        outer.AddDecisionClient("b", _ => new DecisionClientBuilder(new TestClient(fail: true))
+            .UseFallback(new KeyedFallbackStep("b", TimeSpan.Zero))
+            .Build(q));
+        using var pInner = outer.BuildServiceProvider();
+        var p = new ValueEqualProvider(pInner);
+
+        using var client = new DecisionClientBuilder(new TestClient(fail: true)).UseEscalation("b").Build(p);
+
+        Assert.NotNull(client);
+    }
+
+    [Fact]
     public void A_cycle_through_escalation_and_fallback_throws_naming_the_key()
     {
         var services = new ServiceCollection();
@@ -160,6 +181,20 @@ public sealed class FallbackRegistrationTests
             () => builder.UseFallback(new KeyedFallbackStep("ok", TimeSpan.Zero), new KeyedFallbackStep(key!, TimeSpan.Zero)));
 
         Assert.Contains("index 1", ex.Message, StringComparison.Ordinal);
+    }
+
+    // Wraps a container and claims equality with every other wrapper, as a provider that overrides Equals could.
+    private sealed class ValueEqualProvider(ServiceProvider inner) : IKeyedServiceProvider
+    {
+        public object? GetService(Type serviceType) => inner.GetService(serviceType);
+
+        public object? GetKeyedService(Type serviceType, object? serviceKey) => inner.GetKeyedService(serviceType, serviceKey);
+
+        public object GetRequiredKeyedService(Type serviceType, object? serviceKey) => inner.GetRequiredKeyedService(serviceType, serviceKey);
+
+        public override bool Equals(object? obj) => obj is ValueEqualProvider;
+
+        public override int GetHashCode() => 0;
     }
 
     private sealed class TestClient(bool fail) : IDecisionClient
