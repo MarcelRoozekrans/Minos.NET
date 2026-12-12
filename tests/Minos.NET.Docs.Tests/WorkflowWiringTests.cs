@@ -11,10 +11,36 @@ public sealed class WorkflowWiringTests
     {
         var job = Job(Ci, "pack-validate");
 
-        Assert.Contains("dotnet pack Minos.NET.slnx -c Release -p:MinosRelease=true -o artifacts/packages", job, StringComparison.Ordinal);
+        Assert.Contains("dotnet pack Minos.NET.slnx -c Release -p:MinosRelease=true -o artifacts/packages\n          -p:MinosPackageBaselines=\"$PWD/artifacts/package-baselines.props\"", job, StringComparison.Ordinal);
         Assert.Contains("python3 -m unittest discover -s tools/release -p \"test_*.py\"", job, StringComparison.Ordinal);
         Assert.Contains("python3 tools/release/inspect_packages.py artifacts/packages \"$PACKAGE_VERSION\"", job, StringComparison.Ordinal);
         Assert.Contains("dotnet nuget push \"artifacts/packages/*.nupkg\" --source \"$feed\" --skip-duplicate", job, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("pack-validate")]
+    [InlineData("publish-nuget")]
+    public void PackingJobs_LookUpTheApiBaselines_BeforeThePack_AndSkipToolPackages(string jobName)
+    {
+        var job = Job(Ci, jobName);
+        var lookup = job.IndexOf("- name: Look up the API baselines", StringComparison.Ordinal);
+        var pack = job.IndexOf("- name: Pack the release build", StringComparison.Ordinal);
+
+        Assert.True(lookup >= 0 && pack > lookup, "the lookup step must come before the pack step");
+        Assert.Contains("dotnet msbuild \"$project\" -getProperty:IsPackable -getProperty:PackAsTool -getProperty:PackageId", job, StringComparison.Ordinal);
+        Assert.Contains("(.PackAsTool // \"\" | ascii_downcase) != \"true\"", job, StringComparison.Ordinal);
+        Assert.Contains("python3 tools/release/package_baselines.py \"$PACKAGE_VERSION\" \"$PWD/artifacts/package-baselines.props\" src", job, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ApiCompatTitle_ChecksSuppressionFilesAgainstThePullRequestTitle_ThroughTheEnvironment()
+    {
+        var workflow = File.ReadAllText(Path.Combine(PublishedPages.Root, ".github", "workflows", "api-compat-title.yml")).ReplaceLineEndings("\n");
+
+        Assert.Contains("types: [opened, edited, synchronize, reopened]", workflow, StringComparison.Ordinal);
+        Assert.Contains("TITLE: ${{ github.event.pull_request.title }}", workflow, StringComparison.Ordinal);
+        Assert.Contains("python3 tools/release/check_breaking_title.py \"$TITLE\"", workflow, StringComparison.Ordinal);
+        Assert.Equal(workflow.IndexOf("github.event.pull_request.title", StringComparison.Ordinal), workflow.LastIndexOf("github.event.pull_request.title", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -89,7 +115,7 @@ public sealed class WorkflowWiringTests
     {
         var job = Job(Ci, "publish-nuget");
 
-        Assert.Contains("dotnet pack Minos.NET.slnx -c Release -p:MinosRelease=true -o artifacts/packages", job, StringComparison.Ordinal);
+        Assert.Contains("dotnet pack Minos.NET.slnx -c Release -p:MinosRelease=true -o artifacts/packages\n          -p:MinosPackageBaselines=\"$PWD/artifacts/package-baselines.props\"", job, StringComparison.Ordinal);
         Assert.Contains("python3 tools/release/inspect_packages.py artifacts/packages \"$PACKAGE_VERSION\"", job, StringComparison.Ordinal);
         Assert.Contains("uses: NuGet/login@v1", job, StringComparison.Ordinal);
         Assert.Contains("user: ${{ vars.NUGET_USER }}", job, StringComparison.Ordinal);

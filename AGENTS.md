@@ -51,7 +51,7 @@ Other CI jobs:
   then run `./aot-out/Minos.NET.AotSmoke`. It enforces the allocation budgets of the client's hot paths.
 - `aot-surface`: `dotnet publish samples/Minos.NET.AotSurface/Minos.NET.AotSurface.csproj -r linux-x64 -c Release -o ./aot-surface-out`.
   The publish is the check.
-- `pack-validate`: `dotnet pack Minos.NET.slnx -c Release -p:MinosRelease=true -o artifacts/packages`, then
+- `pack-validate`: `dotnet pack Minos.NET.slnx -c Release -p:MinosRelease=true -o artifacts/packages -p:MinosPackageBaselines="$PWD/artifacts/package-baselines.props"`, after the baseline lookup, then
   `python3 -m unittest discover -s tools/release -p "test_*.py"` and
   `python3 tools/release/inspect_packages.py artifacts/packages "$PACKAGE_VERSION"`, with `PACKAGE_VERSION` the `"."`
   entry of `.release-please-manifest.json`: `PACKAGE_VERSION=$(jq -r '."."' .release-please-manifest.json)`.
@@ -81,11 +81,15 @@ dotnet test tests/Minos.NET.Tests -c Release --filter "FullyQualifiedName~Decisi
   `PublicAPI.Shipped.txt` also has a `PublicAPI.Shipped.txt` and `PublicAPI.Unshipped.txt`. Put new public API in
   `Unshipped`; do not edit `Shipped`. The analyzers keep `AnalyzerReleases.*.md` the same way. Release PRs
   move the entries with `tools/release/ship_release_tracking.py`.
-- Package validation should compare each package with its last release (product-line ADR-252). Today it
-  still compares with the first nuget.org version: the baseline is 1.0.1, set in `Directory.Build.targets`;
-  `Evaluation` (1.2.0), `Recording` (1.3.0), `Extensions.AI` (1.5.0) and `Extensions.AI.Decisions` (2.1.0) set
-  their own `PackageValidationBaselineVersion` in their csproj. A library that has not shipped sets
-  `MinosNoValidationBaseline` until its first release. Moving every baseline to the last release is tracked in #390.
+- Package validation compares each package with its last release on nuget.org (product-line ADR-252). CI looks the
+  version up with `tools/release/package_baselines.py`: the highest stable version at or below the packing version,
+  which on an ordinary PR is the version in the manifest itself and on a release PR the one before it. The result is
+  a props file passed to the pack as `-p:MinosPackageBaselines=<absolute path>`; without the property only the
+  compatibility checks run, so local builds and the `build` job do not compare. A package with no stable release is
+  skipped and listed. Suppressions live in `CompatibilitySuppressions.<major>.x.xml` beside the csproj, per major of
+  the baseline; the default name `CompatibilitySuppressions.xml` fails the pack. A PR that adds or changes one needs a
+  breaking title, which the `api-compat-title` workflow checks. To reproduce the CI pack locally, run the lookup as in
+  the `Look up the API baselines` step of `ci.yml`.
 - An application project clears `TargetFrameworks` and sets `TargetFramework` to
   `$(MinosAppTargetFramework)`; `dotnet publish` refuses `TargetFrameworks`.
 - Exception to the repo-wide `net10.0;net11.0` default: `benchmarks/Minos.NET.Benchmarks` and

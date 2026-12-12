@@ -3,19 +3,51 @@
     Release packaging for the packable projects.
     This file is imported after each project body, so it sees the IsPackable a csproj sets; Directory.Build.props is
     imported before the body and would not.
-    - Package validation checks each package for compatibility problems, and compares its public API with the first version
-      on nuget.org, 1.0.1, so a breaking change fails the pack (#28). Raise the baseline only on purpose, at a major release.
-      The six packages published at 1.0.1 are checked against it; Minos.NET.Evaluation, first published at 1.2.0, sets its
-      own baseline to 1.2.0. A library that has not shipped, such as
-      Minos.NET.Recording, sets MinosNoValidationBaseline to true until its first release, is checked for compatibility
-      only, and then replaces that property in its csproj with PackageValidationBaselineVersion set to that version; a
-      project's own PackageValidationBaselineVersion is kept. Tool packages are excluded because the SDK turns package
+    - Package validation checks each package for compatibility problems (EnablePackageValidation).
+    - It compares the public API with the last release on nuget.org only when a generated baselines file is passed in
+      as MinosPackageBaselines, an absolute path (#390, product-line ADR-252). CI makes the file with
+      tools/release/package_baselines.py before it packs, and the file sets PackageValidationBaselineVersion under a
+      PackageId condition for each package that has a published release. Without the property, local builds and the
+      build job keep the compatibility checks only. A package with no release yet is listed in the file as
+      MinosUnpublishedPackage and is not compared. Tool packages are excluded because the SDK turns package
       validation off for them.
+    - Suppressions are per MAJOR of the baseline: CompatibilitySuppressions.2.x.xml beside the csproj, and so on. Only
+      the file for the current baseline's major reaches the SDK, because after a major release every suppression
+      written against the old major reads as unnecessary against the new baseline. ApiCompatSuppressionFile is an
+      ITEM: set as a property it is silently ignored. A pull request that adds or changes such a file needs a
+      breaking title, which the api-compat-title workflow checks.
+    - The SDK defaults PackageId to AssemblyName only after this file is evaluated, so a project that sets no
+      PackageId would never match the generated file's condition and would go unvalidated. The default is applied
+      here, but only when the baselines file is in play.
   -->
   <PropertyGroup Condition="'$(IsPackable)' != 'false'">
     <EnablePackageValidation>true</EnablePackageValidation>
   </PropertyGroup>
-  <PropertyGroup Condition="'$(IsPackable)' != 'false' And '$(PackAsTool)' != 'true' And '$(MinosNoValidationBaseline)' != 'true' And '$(PackageValidationBaselineVersion)' == ''">
-    <PackageValidationBaselineVersion>1.0.1</PackageValidationBaselineVersion>
+
+  <PropertyGroup Condition="'$(MinosPackageBaselines)' != '' And '$(IsPackable)' != 'false' And '$(PackageId)' == ''">
+    <PackageId Condition="'$(AssemblyName)' != ''">$(AssemblyName)</PackageId>
+    <PackageId Condition="'$(PackageId)' == ''">$(MSBuildProjectName)</PackageId>
   </PropertyGroup>
+
+  <Import Project="$(MinosPackageBaselines)" Condition="'$(MinosPackageBaselines)' != '' And '$(IsPackable)' != 'false' And '$(PackAsTool)' != 'true'" />
+
+  <PropertyGroup Condition="'$(PackageValidationBaselineVersion)' != ''">
+    <ApiCompatEnableRuleCannotChangeParameterName>true</ApiCompatEnableRuleCannotChangeParameterName>
+    <ApiCompatSuppressionOutputFile>$(MSBuildProjectDirectory)/CompatibilitySuppressions.$(PackageValidationBaselineVersion.Split('.')[0]).x.xml</ApiCompatSuppressionOutputFile>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(PackageValidationBaselineVersion)' != '' And Exists('$(ApiCompatSuppressionOutputFile)')">
+    <ApiCompatSuppressionFile Include="$(ApiCompatSuppressionOutputFile)" />
+  </ItemGroup>
+
+  <!--
+    The SDK falls back to CompatibilitySuppressions.xml beside the csproj when the ApiCompatSuppressionFile item is
+    empty, so a committed file with the default name would suppress breaks for every major. Refused here.
+  -->
+  <Target Name="MinosRefuseDefaultSuppressionFile"
+          BeforeTargets="CollectApiCompatInputs;RunPackageValidation"
+          Condition="'$(PackageValidationBaselineVersion)' != ''">
+    <Error Condition="Exists('$(MSBuildProjectDirectory)/CompatibilitySuppressions.xml')"
+           Text="$(MSBuildProjectDirectory)/CompatibilitySuppressions.xml is the SDK default suppression file and would suppress breaks against every baseline major. Rename it to CompatibilitySuppressions.$(PackageValidationBaselineVersion.Split('.')[0]).x.xml." />
+  </Target>
 </Project>
