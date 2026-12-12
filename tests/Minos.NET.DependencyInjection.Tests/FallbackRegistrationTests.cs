@@ -100,6 +100,25 @@ public sealed class FallbackRegistrationTests
     }
 
     [Fact]
+    public void The_same_key_in_another_container_is_not_a_cycle()
+    {
+        // P's client 'b' builds by resolving Q's client 'c', which falls back to Q's own 'b': the chain is acyclic, though
+        // both containers use the key 'b' and the resolution runs on one thread.
+        var other = new ServiceCollection();
+        other.AddDecisionClient("b", _ => new TestClient(fail: true));
+        other.AddDecisionClient("c", _ => new TestClient(fail: true)).UseFallback(new KeyedFallbackStep("b", TimeSpan.Zero));
+        using var q = other.BuildServiceProvider();
+        var services = new ServiceCollection();
+        services.AddDecisionClient("a", _ => new TestClient(fail: true)).UseEscalation("b");
+        services.AddDecisionClient("b", _ => q.GetRequiredKeyedService<IDecisionClient>("c"));
+        using var provider = services.BuildServiceProvider();
+
+        var client = provider.GetRequiredKeyedService<IDecisionClient>("a");
+
+        Assert.NotNull(client);
+    }
+
+    [Fact]
     public void A_cycle_through_escalation_and_fallback_throws_naming_the_key()
     {
         var services = new ServiceCollection();

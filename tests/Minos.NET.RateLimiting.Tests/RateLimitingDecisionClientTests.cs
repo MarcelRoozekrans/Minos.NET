@@ -100,6 +100,18 @@ public sealed class RateLimitingDecisionClientTests
     [Fact]
     public async Task A_rejection_carries_the_limiters_retry_after()
     {
+        using var limiter = new RejectingLimiter(TimeSpan.FromSeconds(7.25));
+        using var stage = new RateLimitingDecisionClient(new Inner(), limiter);
+
+        var rejected = await stage.EvaluateAsync(Request);
+
+        Assert.Equal(DecisionErrorKind.RateLimited, rejected.Error.Kind);
+        Assert.Equal(TimeSpan.FromSeconds(7.25), rejected.Error.RetryAfter);
+    }
+
+    [Fact]
+    public async Task A_rejection_from_a_fixed_window_carries_a_retry_after_inside_the_window()
+    {
         using var limiter = new FixedWindowRateLimiter(new FixedWindowRateLimiterOptions
         {
             PermitLimit = 1,
@@ -112,10 +124,35 @@ public sealed class RateLimitingDecisionClientTests
 
         var rejected = await stage.EvaluateAsync(Request);
 
-        Assert.Equal(DecisionErrorKind.RateLimited, rejected.Error.Kind);
         // From System.Threading.RateLimiting 11 the fixed window reports the time left in the window, not its whole length.
         var retryAfter = Assert.NotNull(rejected.Error.RetryAfter);
         Assert.InRange(retryAfter, TimeSpan.FromSeconds(9), TimeSpan.FromSeconds(10));
+    }
+
+    // Rejects every request with a lease that reports retryAfter, so a test can check the stage passes it on unchanged.
+    private sealed class RejectingLimiter(TimeSpan retryAfter) : RateLimiter
+    {
+        public override TimeSpan? IdleDuration => null;
+
+        public override RateLimiterStatistics? GetStatistics() => null;
+
+        protected override RateLimitLease AttemptAcquireCore(int permitCount) => new Rejected(retryAfter);
+
+        protected override ValueTask<RateLimitLease> AcquireAsyncCore(int permitCount, CancellationToken cancellationToken)
+            => new(new Rejected(retryAfter));
+
+        private sealed class Rejected(TimeSpan retryAfter) : RateLimitLease
+        {
+            public override bool IsAcquired => false;
+
+            public override IEnumerable<string> MetadataNames => [MetadataName.RetryAfter.Name];
+
+            public override bool TryGetMetadata(string metadataName, out object? metadata)
+            {
+                metadata = string.Equals(metadataName, MetadataName.RetryAfter.Name, StringComparison.Ordinal) ? retryAfter : null;
+                return metadata is not null;
+            }
+        }
     }
 
     [Fact]
