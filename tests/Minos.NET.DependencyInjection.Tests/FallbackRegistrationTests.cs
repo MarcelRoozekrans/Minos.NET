@@ -94,8 +94,24 @@ public sealed class FallbackRegistrationTests
 
         var ex = Assert.Throws<InvalidOperationException>(() => provider.GetRequiredKeyedService<IDecisionClient>("a"));
 
-        Assert.Contains("cycle", ex.Message, StringComparison.Ordinal);
-        Assert.Matches("'[ab]'", ex.Message);
+        Assert.Equal(
+            "UseFallback found a cycle: the decision client 'a' leads back to itself through the clients it escalates or falls back to.",
+            ex.Message);
+    }
+
+    [Fact]
+    public void A_cycle_through_escalation_and_fallback_throws_naming_the_key()
+    {
+        var services = new ServiceCollection();
+        services.AddDecisionClient("a", _ => new TestClient(fail: true)).UseEscalation("b");
+        services.AddDecisionClient("b", _ => new TestClient(fail: true)).UseFallback(new KeyedFallbackStep("a", TimeSpan.Zero));
+        using var provider = services.BuildServiceProvider();
+
+        var ex = Assert.Throws<InvalidOperationException>(() => provider.GetRequiredKeyedService<IDecisionClient>("a"));
+
+        Assert.Equal(
+            "UseFallback found a cycle: the decision client 'a' leads back to itself through the clients it escalates or falls back to.",
+            ex.Message);
     }
 
     [Theory]

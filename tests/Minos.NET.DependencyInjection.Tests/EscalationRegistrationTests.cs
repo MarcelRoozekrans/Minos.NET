@@ -153,7 +153,9 @@ public sealed class EscalationRegistrationTests
 
         var exception = Assert.Throws<InvalidOperationException>(() => provider.GetRequiredKeyedService<IDecisionClient>("a"));
 
-        Assert.Contains("found a cycle: the decision client 'b' escalates back to itself", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            "UseEscalation found a cycle: the decision client 'a' leads back to itself through the clients it escalates or falls back to.",
+            exception.Message);
     }
 
     [Fact]

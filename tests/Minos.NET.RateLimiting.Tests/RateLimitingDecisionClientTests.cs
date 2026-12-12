@@ -113,7 +113,9 @@ public sealed class RateLimitingDecisionClientTests
         var rejected = await stage.EvaluateAsync(Request);
 
         Assert.Equal(DecisionErrorKind.RateLimited, rejected.Error.Kind);
-        Assert.Equal(TimeSpan.FromSeconds(10), rejected.Error.RetryAfter);
+        // From System.Threading.RateLimiting 11 the fixed window reports the time left in the window, not its whole length.
+        var retryAfter = Assert.NotNull(rejected.Error.RetryAfter);
+        Assert.InRange(retryAfter, TimeSpan.FromSeconds(9), TimeSpan.FromSeconds(10));
     }
 
     [Fact]

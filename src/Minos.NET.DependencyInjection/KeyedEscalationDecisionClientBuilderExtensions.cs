@@ -46,38 +46,13 @@ public static class KeyedEscalationDecisionClientBuilderExtensions
             throw new ArgumentException($"The decision client '{targetKey}' cannot escalate to itself.", nameof(targetKey));
         }
 
+        var ownerKey = (builder as DecisionClientServiceBuilder)?.Name;
         return builder.UseEscalation(
-            services => Resolve(services, targetKey),
+            services => KeyedClientResolver.Resolve(services, ownerKey, targetKey, "UseEscalation"),
             options =>
             {
                 configure?.Invoke(options);
                 options.TargetName = targetKey;
             });
-    }
-
-    // The keys whose targets this thread is resolving. A keyed client is a factory registration, whose cycles the container
-    // does not detect, and it builds its pipeline synchronously on the resolving thread, so a key met again is a cycle.
-    [ThreadStatic]
-    private static HashSet<string>? t_resolving;
-
-    private static IDecisionClient Resolve(IServiceProvider services, string targetKey)
-    {
-        var resolving = t_resolving ??= new HashSet<string>(StringComparer.Ordinal);
-        if (!resolving.Add(targetKey))
-        {
-            throw new InvalidOperationException(
-                $"UseEscalation found a cycle: the decision client '{targetKey}' escalates back to itself through other clients.");
-        }
-
-        try
-        {
-            return (services is IKeyedServiceProvider keyed ? keyed.GetKeyedService(typeof(IDecisionClient), targetKey) as IDecisionClient : null)
-                ?? throw new InvalidOperationException(
-                    $"UseEscalation found no decision client keyed '{targetKey}': register one with AddDecisionClient(\"{targetKey}\", …) in the services passed to Build.");
-        }
-        finally
-        {
-            resolving.Remove(targetKey);
-        }
     }
 }
