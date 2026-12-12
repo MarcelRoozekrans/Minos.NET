@@ -83,8 +83,8 @@ dotnet test tests/Minos.NET.Tests -c Release --filter "FullyQualifiedName~Decisi
   move the entries with `tools/release/ship_release_tracking.py`.
 - Package validation should compare each package with its last release (product-line ADR-252). Today it
   still compares with the first nuget.org version: the baseline is 1.0.1, set in `Directory.Build.targets`;
-  `Evaluation` (1.2.0), `Recording` (1.3.0) and `Extensions.AI` (1.5.0) set their own
-  `PackageValidationBaselineVersion` in their csproj. `Extensions.AI.Decisions` has not shipped, so it sets
+  `Evaluation` (1.2.0), `Recording` (1.3.0), `Extensions.AI` (1.5.0) and `Extensions.AI.Decisions` (2.1.0) set
+  their own `PackageValidationBaselineVersion` in their csproj. A library that has not shipped sets
   `MinosNoValidationBaseline` until its first release. Moving every baseline to the last release is tracked in #390.
 - An application project clears `TargetFrameworks` and sets `TargetFramework` to
   `$(MinosAppTargetFramework)`; `dotnet publish` refuses `TargetFrameworks`.
