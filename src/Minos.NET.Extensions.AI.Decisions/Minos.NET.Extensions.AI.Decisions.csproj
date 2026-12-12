@@ -8,8 +8,8 @@
     <PackageTags>$(PackageTags);extensions-ai;idecisionclient</PackageTags>
     <IsAotCompatible>true</IsAotCompatible>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <!-- Not yet released, so it is checked for compatibility only; set PackageValidationBaselineVersion after the first release. -->
-    <MinosNoValidationBaseline>true</MinosNoValidationBaseline>
+    <!-- First published at 2.1.0, so its public API is compared with that release. -->
+    <PackageValidationBaselineVersion>2.1.0</PackageValidationBaselineVersion>
     <!-- The upstream types carry the experimental marker MEAI001; the adapters' own public API carries it too. -->
   </PropertyGroup>
 
