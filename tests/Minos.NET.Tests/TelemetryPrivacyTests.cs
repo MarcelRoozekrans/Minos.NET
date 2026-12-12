@@ -80,7 +80,7 @@ public sealed class TelemetryPrivacyTests : IDisposable
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await client.EvaluateAsync(Request(), cancel.Token));
 
-        Assert.Equal(ActivityStatusCode.Error, capture.Span().Status);
+        Assert.Equal(ActivityStatusCode.Unset, capture.Span().Status);
         AssertNoSecret(capture);
     }
 

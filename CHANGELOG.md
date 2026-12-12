@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.1.3](https://github.com/MarcelRoozekrans/Minos.NET/compare/v2.1.2...v2.1.3) (2026-12-12)
+
+
+### Bug Fixes
+
+* **recording:** record a shadow that faults on its own timeout as Timeout ([7ddeba2](https://github.com/MarcelRoozekrans/Minos.NET/commit/7ddeba2d457da0ca5219886f04e9c04bbadafe76)), closes [#382](https://github.com/MarcelRoozekrans/Minos.NET/issues/382)
+
+
+### Dependencies
+
+* move ZeroAlloc.Telemetry to 2.0.1 ([110008e](https://github.com/MarcelRoozekrans/Minos.NET/commit/110008ebc2d646cc9399af3120410ef4e9c04634))
+
 ## [2.1.2](https://github.com/MarcelRoozekrans/Minos.NET/compare/v2.1.1...v2.1.2) (2026-12-12)
 
 

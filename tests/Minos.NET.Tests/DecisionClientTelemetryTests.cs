@@ -110,7 +110,7 @@ public sealed class DecisionClientTelemetryTests : IDisposable
     }
 
     [Fact]
-    public async Task CancelledCall_MarksTheSpanError_WithTheExceptionsTypeAndNoDescription()
+    public async Task CallTheCallerCancels_LeavesTheSpanUnset_AndRecordsNoErrorType()
     {
         using var capture = new TelemetryCapture();
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -126,15 +126,13 @@ public sealed class DecisionClientTelemetryTests : IDisposable
         var pending = client.EvaluateAsync(Request(), cancellation.Token).AsTask();
         await started.Task;
         await cancellation.CancelAsync();
-        var raised = await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await pending);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await pending);
 
         var span = capture.Span();
-        Assert.Equal(ActivityStatusCode.Error, span.Status);
-        Assert.True(string.IsNullOrEmpty(span.StatusDescription));
-        Assert.Equal(raised.GetType().FullName, span.GetTagItem("error.type"));
-        var point = capture.OnlyPoint();
-        Assert.Equal(1, point.Tags.Count(tag => string.Equals(tag.Key, "error.type", StringComparison.Ordinal)));
-        Assert.Equal(raised.GetType().FullName, point.Tag("error.type"));
+        Assert.Equal(ActivityStatusCode.Unset, span.Status);
+        Assert.Equal(true, span.GetTagItem("cancelled"));
+        Assert.Null(span.GetTagItem("error.type"));
+        Assert.DoesNotContain(capture.OnlyPoint().Tags, tag => string.Equals(tag.Key, "error.type", StringComparison.Ordinal));
     }
 
     [Fact]

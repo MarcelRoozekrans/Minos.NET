@@ -410,11 +410,19 @@ OpenRouter, and they ask instrumentations to document their own. Minos uses the 
 
 ### When an exception is thrown
 
-A thrown exception is not a `DecisionError`, so it takes a different path. Cancellation is the usual example. Such a call
-marks the span `Error` with no description, the same as a failed result, and sets `error.type` to the full name of the
-exception's type, such as `System.Threading.Tasks.TaskCanceledException`. The message is left out because it is the
-runtime's own text, and the library cannot vouch for it. The duration metric carries the same `error.type`, once. This
-is ZeroAlloc.Telemetry 1.11.0, the library that generates the instrumentation, with
+A thrown exception is not a `DecisionError`, so it takes a different path, and cancellation is the usual example.
+
+When your own `CancellationToken` cancels the call, the span keeps the `Unset` status and gets the attribute
+`cancelled` set to `true`. A cancellation you asked for is not a failure, so neither the span nor the duration metric
+carries `error.type`, and the call does not count toward an error rate built on either.
+
+Any other exception marks the span `Error` with no description, the same as a failed result, and sets `error.type` to
+the full name of the exception's type, such as `System.InvalidOperationException` from a custom client in the
+pipeline. That includes an `OperationCanceledException` that your token did not cause. The message is left out because
+it is the runtime's own text, and the library cannot vouch for it. The duration metric carries the same `error.type`,
+once. A timeout is not on this path: the client returns it as a failed result with the error kind `Timeout`.
+
+This is ZeroAlloc.Telemetry 2.0.1, the library that generates the instrumentation, with
 `ExceptionDescription = false` on each Minos operation.
 
 ## Metrics

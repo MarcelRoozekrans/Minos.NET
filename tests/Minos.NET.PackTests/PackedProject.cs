@@ -125,14 +125,34 @@ internal sealed class PackedProject : IDisposable
         return destination;
     }
 
-    /// <summary>The version <c>Directory.Packages.props</c> sets for <paramref name="id"/>: what the nuspec must carry.</summary>
-    internal static string CentralVersion(string id)
+    /// <summary>
+    /// The version <c>Directory.Packages.props</c> sets for <paramref name="id"/> on <paramref name="targetFramework"/>:
+    /// what that target framework's nuspec group must carry. The runtime packages are split per target framework, so an
+    /// entry in an item group conditioned on <c>net11.0</c> applies to net11.0 only, and the <c>!=</c> group to the others.
+    /// </summary>
+    internal static string CentralVersion(string id, string targetFramework = "net10.0")
     {
         var props = System.Xml.Linq.XDocument.Load(Path.Combine(FindRepoRoot(), "Directory.Packages.props"));
+        var isNet11 = string.Equals(targetFramework, "net11.0", StringComparison.Ordinal);
         var version = props.Descendants("PackageVersion")
-            .SingleOrDefault(p => string.Equals((string?)p.Attribute("Include"), id, StringComparison.Ordinal))
+            .Where(p => string.Equals((string?)p.Attribute("Include"), id, StringComparison.Ordinal))
+            .Where(p => AppliesTo(p.Parent, isNet11))
+            .SingleOrDefault()
             ?.Attribute("Version")?.Value;
-        return version ?? throw new InvalidOperationException($"Directory.Packages.props sets no version for '{id}'.");
+        return version ?? throw new InvalidOperationException($"Directory.Packages.props sets no version for '{id}' on {targetFramework}.");
+    }
+
+    private static bool AppliesTo(System.Xml.Linq.XElement? group, bool isNet11)
+    {
+        var condition = (string?)group?.Attribute("Condition");
+        if (condition is null)
+        {
+            return true;
+        }
+
+        return condition.Contains("!= 'net11.0'", StringComparison.Ordinal)
+            ? !isNet11
+            : condition.Contains("== 'net11.0'", StringComparison.Ordinal) && isNet11;
     }
 
     internal static string FindRepoRoot()

@@ -257,39 +257,59 @@ public sealed class ObservabilityTelemetryTests
         Assert.All(rest, attempt => Assert.Equal(clientSpan.SpanId, attempt.ParentSpanId));
     }
 
-    // The exceptions section of the page describes ZeroAlloc.Telemetry 1.11.0, whose exception path sets error.type.
+    // The exceptions section of the page describes ZeroAlloc.Telemetry 2.0.1: a caller's cancellation leaves the span Unset,
+    // and any other exception sets error.type and leaves the message out.
     [Fact]
-    public void TheTelemetryPin_IsStillTheVersionThePageDescribes()
+    public void TheTelemetryVersion_IsStillTheOneThePageDescribes()
     {
         var props = File.ReadAllText(Path.Combine(PublishedPages.Root, "Directory.Packages.props"));
 
         Assert.True(
-            props.Contains("<PackageVersion Include=\"ZeroAlloc.Telemetry\" Version=\"1.11.0\" />", StringComparison.Ordinal),
-            "ZeroAlloc.Telemetry is no longer pinned at 1.11.0. Check that the exception path still sets error.type "
-            + "and leaves the message out, then update the 'When an exception is thrown' note in docs/observability.md and this test.");
+            props.Contains("<PackageVersion Include=\"ZeroAlloc.Telemetry\" Version=\"2.0.1\" />", StringComparison.Ordinal),
+            "ZeroAlloc.Telemetry is no longer at 2.0.1. Check what its exception and cancellation paths record, "
+            + "then update the 'When an exception is thrown' note in docs/observability.md and this test.");
     }
 
     [Fact]
-    public async Task ACancelledCall_MarksTheSpanError_WithTheExceptionsTypeAndNoDescription()
+    public async Task ACallTheCallerCancels_LeavesTheSpanUnset_AndRecordsNoErrorType()
     {
         using var listener = new DecisionTelemetryListener();
         var (http, client, _) = ScriptedDecision.Client(Options(), new Reply(HttpStatusCode.OK, TicketResponse, Delay: TimeSpan.FromSeconds(30)));
-        OperationCanceledException raised;
         using (http)
         using (client)
         using (var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(100)))
         {
-            raised = await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(
                 async () => await client.EvaluateAsync<TicketAnalysis>("Help!", cancel.Token));
         }
 
         var span = Assert.Single(listener.Spans);
-        Assert.Equal(ActivityStatusCode.Error, span.Status);
-        Assert.True(string.IsNullOrEmpty(span.StatusDescription));
-        Assert.Equal(raised.GetType().FullName, span.GetTagItem("error.type"));
+        Assert.Equal(ActivityStatusCode.Unset, span.Status);
+        Assert.Equal(true, span.GetTagItem("cancelled"));
+        Assert.Null(span.GetTagItem("error.type"));
         var duration = Assert.Single(Points(listener, "gen_ai.client.operation.duration"));
-        Assert.Equal(1, Keys(duration.Tags).Count(key => string.Equals(key, "error.type", StringComparison.Ordinal)));
-        Assert.Equal(raised.GetType().FullName, duration.Tags.First(tag => string.Equals(tag.Key, "error.type", StringComparison.Ordinal)).Value);
+        Assert.DoesNotContain("error.type", Keys(duration.Tags));
+    }
+
+    [Fact]
+    public async Task ACallThatTimesOut_IsAFailedResult_NotAThrownException()
+    {
+        using var listener = new DecisionTelemetryListener();
+        var options = Options();
+        options.Timeout = TimeSpan.FromMilliseconds(100);
+        var (http, client, _) = ScriptedDecision.Client(options, new Reply(HttpStatusCode.OK, TicketResponse, Delay: TimeSpan.FromSeconds(30)));
+        using (http)
+        using (client)
+        {
+            var result = await client.EvaluateAsync<TicketAnalysis>("Help!", CancellationToken.None);
+
+            Assert.True(result.IsFailure);
+            Assert.Equal(DecisionErrorKind.Timeout, result.Error.Kind);
+        }
+
+        var span = Assert.Single(listener.Spans);
+        Assert.Equal(ActivityStatusCode.Error, span.Status);
+        Assert.Null(span.GetTagItem("cancelled"));
     }
 
     [Fact]
@@ -303,7 +323,10 @@ public sealed class ObservabilityTelemetryTests
         Assert.Contains("`error.type`", section, StringComparison.Ordinal);
         Assert.Contains("full name", section, StringComparison.Ordinal);
         Assert.Contains("no description", section, StringComparison.Ordinal);
-        Assert.DoesNotContain("1.10.0", section, StringComparison.Ordinal);
+        Assert.Contains("`Unset`", section, StringComparison.Ordinal);
+        Assert.Contains("`cancelled`", section, StringComparison.Ordinal);
+        Assert.Contains("2.0.1", section, StringComparison.Ordinal);
+        Assert.DoesNotContain("1.11.0", section, StringComparison.Ordinal);
     }
 
     // The span table: every attribute on the page is one a span carries, and the start ones are the ones the sampler sees.
