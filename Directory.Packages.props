@@ -41,7 +41,7 @@
     <PackageVersion Include="ZeroAlloc.Rest.SystemTextJson" Version="4.0.2" />
     <PackageVersion Include="ZeroAlloc.Results" Version="2.0.0" />
     <!-- Telemetry: the attributes at run time, and the proxy generator bundled at analyzers/dotnet/cs. At least 1.11.0: it sets error.type on the exception path and can leave the exception message out of the span status, #184. -->
-    <PackageVersion Include="ZeroAlloc.Telemetry" Version="1.11.0" />
+    <PackageVersion Include="ZeroAlloc.Telemetry" Version="1.14.2" />
     <!--
       Logging: Abstractions ships with the library. Microsoft.Extensions.Logging is for the tests' and the AOT smoke app's
       LoggerFactory. Both float with Renovate, as every Microsoft package here does; each still ships a net10.0 build.
