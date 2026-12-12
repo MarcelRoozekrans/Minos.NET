@@ -73,28 +73,81 @@ public sealed partial class ReadmeLinkTests
         Assert.Equal(["one", "two", "one-1"], Markdown.Anchors(lines, minLevel: 2));
     }
 
-    [Fact]
-    public void EverySiteLink_ResolvesToAPublishedPageAndAnchor()
+    /// <summary>The root README and every package README, which nuget.org shows as the package page.</summary>
+    public static TheoryData<string> Readmes()
+    {
+        var data = new TheoryData<string> { "README.md" };
+        foreach (var path in Directory.EnumerateFiles(Path.Combine(PublishedPages.Root, "src"), "README.md", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+        {
+            data.Add(Path.GetRelativePath(PublishedPages.Root, path).Replace('\\', '/'));
+        }
+
+        return data;
+    }
+
+    // Every site URL, as a link target or bare in the text. The site sets trailingSlash: false, so a page URL with a
+    // trailing slash is a 404 there.
+    [Theory]
+    [MemberData(nameof(Readmes))]
+    public void EverySiteUrl_ResolvesToAPublishedPageAndAnchor(string readme)
+    {
+        var problems = SiteUrlProblems(readme, File.ReadAllLines(Path.Combine(PublishedPages.Root, readme)), out var count);
+
+        if (string.Equals(readme, "README.md", StringComparison.Ordinal))
+        {
+            Assert.True(count > 0, "The README links no page of the site.");
+        }
+
+        Assert.Empty(problems);
+    }
+
+    [Theory]
+    [InlineData("See " + Site + "/extensions-ai-decisions/ for more.", "ends in a slash")]
+    [InlineData("[x](" + Site + "/nope)", "not the route")]
+    [InlineData("[x](" + Site + "/pipeline#nope)", "no h2 to h6")]
+    [InlineData("[x](" + Site + "/extensions-ai-decisions#microsoft-extensions-ai-decisions).", "no h2 to h6")]
+    public void SiteUrlProblems_ReportABrokenUrl(string line, string expected)
+    {
+        var problems = SiteUrlProblems("README.md", [line], out _);
+
+        Assert.Contains(expected, Assert.Single(problems), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("The docs at " + Site + "/extensions-ai-decisions describe it.")]
+    [InlineData("[x](" + Site + "/pipeline#upgrading-to-10)")]
+    [InlineData("[x](" + Site + "/) and " + Site + ".")]
+    public void SiteUrlProblems_AcceptAPublishedPage(string line) =>
+        Assert.Empty(SiteUrlProblems("README.md", [line], out _));
+
+    private static List<string> SiteUrlProblems(string readme, IReadOnlyCollection<string> lines, out int count)
     {
         var routes = PageRoutes();
         var problems = new List<string>();
-        var count = 0;
-        foreach (var (line, target) in SiteLinks())
+        count = 0;
+        foreach (var (line, text) in Markdown.Prose(lines))
         {
-            count++;
-            var (path, anchor) = Split(target);
-            if (!routes.TryGetValue(path, out var page))
+            foreach (Match match in SiteUrl().Matches(text))
             {
-                problems.Add($"README.md:{line}: {target} is not the route of a published page.");
-            }
-            else if (anchor.Length > 0 && !Markdown.Anchors(File.ReadAllLines(Path.Combine(PublishedPages.Root, page)), minLevel: 2).Contains(anchor))
-            {
-                problems.Add($"README.md:{line}: {target} has no h2 to h6 heading with the id {anchor} in {page}.");
+                count++;
+                var target = match.Value.TrimEnd('.', ',', ';', ':');
+                var (path, anchor) = Split(target);
+                if (!string.Equals(path, "/", StringComparison.Ordinal) && target.Split('#')[0].EndsWith('/'))
+                {
+                    problems.Add($"{readme}:{line}: {target} ends in a slash; the site sets trailingSlash: false, so it is a 404.");
+                }
+                else if (!routes.TryGetValue(path, out var page))
+                {
+                    problems.Add($"{readme}:{line}: {target} is not the route of a published page.");
+                }
+                else if (anchor.Length > 0 && !Markdown.Anchors(File.ReadAllLines(Path.Combine(PublishedPages.Root, page)), minLevel: 2).Contains(anchor))
+                {
+                    problems.Add($"{readme}:{line}: {target} has no h2 to h6 heading with the id {anchor} in {page}.");
+                }
             }
         }
 
-        Assert.True(count > 0, "The README links no page of the site.");
-        Assert.Empty(problems);
+        return problems;
     }
 
     [Fact]
@@ -274,9 +327,6 @@ public sealed partial class ReadmeLinkTests
         return [.. ReadmeLines.Skip(start + 1).TakeWhile(l => !l.StartsWith("## ", StringComparison.Ordinal)).Where(l => l.StartsWith("- ", StringComparison.Ordinal))];
     }
 
-    private static List<(int Line, string Target)> SiteLinks() =>
-        [.. Markdown.Links(ReadmeLines).Where(l => l.Target.StartsWith(Site, StringComparison.Ordinal))];
-
     private static (string Path, string Anchor) Split(string target)
     {
         var rest = target[Site.Length..];
@@ -297,6 +347,9 @@ public sealed partial class ReadmeLinkTests
 
         return routes;
     }
+
+    [GeneratedRegex(@"https://marcelroozekrans\.github\.io/Minos\.NET(?![A-Za-z0-9_-]|\.[A-Za-z0-9])[^\s)\]>""'`]*", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex SiteUrl();
 
     [GeneratedRegex(@"^https://github\.com/[^/]+/[^/]+/(?:blob|tree)/[^/]+/docs/(?<path>.*)$", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
     private static partial Regex GuideInRepository();
