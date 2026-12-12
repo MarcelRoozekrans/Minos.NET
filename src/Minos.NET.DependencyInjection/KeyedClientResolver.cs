@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Minos.DependencyInjection;
@@ -18,7 +17,7 @@ internal static class KeyedClientResolver
 
     public static IDecisionClient Resolve(IServiceProvider services, string? ownerKey, string targetKey, string stage)
     {
-        var resolving = t_resolving ??= new HashSet<(IServiceProvider, string)>(EntryComparer.Instance);
+        var resolving = t_resolving ??= new HashSet<(IServiceProvider, string)>();
         var ownerAdded = ownerKey is not null && resolving.Add((services, ownerKey));
         try
         {
@@ -46,17 +45,5 @@ internal static class KeyedClientResolver
                 resolving.Remove((services, ownerKey!));
             }
         }
-    }
-
-    // The services by reference, the key by ordinal.
-    private sealed class EntryComparer : IEqualityComparer<(IServiceProvider Services, string Key)>
-    {
-        public static readonly EntryComparer Instance = new();
-
-        public bool Equals((IServiceProvider Services, string Key) x, (IServiceProvider Services, string Key) y)
-            => ReferenceEquals(x.Services, y.Services) && string.Equals(x.Key, y.Key, StringComparison.Ordinal);
-
-        public int GetHashCode((IServiceProvider Services, string Key) obj)
-            => HashCode.Combine(RuntimeHelpers.GetHashCode(obj.Services), StringComparer.Ordinal.GetHashCode(obj.Key));
     }
 }

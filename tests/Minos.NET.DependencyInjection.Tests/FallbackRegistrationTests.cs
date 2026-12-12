@@ -100,6 +100,22 @@ public sealed class FallbackRegistrationTests
     }
 
     [Fact]
+    public void A_builder_outside_the_container_resolves_its_keyed_steps_from_the_services_passed_to_Build()
+    {
+        var backup = new TestClient(fail: false);
+        var services = new ServiceCollection();
+        services.AddDecisionClient("backup", _ => backup);
+        using var provider = services.BuildServiceProvider();
+        var builder = new DecisionClientBuilder(new TestClient(fail: true)).UseFallback(new KeyedFallbackStep("backup", TimeSpan.Zero));
+
+        using var client = builder.Build(provider);
+
+        var step = Assert.Single(client.GetService<FallbackOptions>()!.Steps);
+        Assert.Equal("backup", step.Name);
+        Assert.Same(provider.GetRequiredKeyedService<IDecisionClient>("backup"), step.Client);
+    }
+
+    [Fact]
     public void The_same_key_in_another_container_is_not_a_cycle()
     {
         // P's client 'b' builds by resolving Q's client 'c', which falls back to Q's own 'b': the chain is acyclic, though
