@@ -3,9 +3,9 @@
 **Date:** 2026-12-12
 
 ## Resume here (2026-12-12, afternoon)
-- **Two tasks from the maintainer, in this order.** The maintainer allows merging a PR once CI is green and CodeRabbit approves its head; release PRs still need the maintainer's yes. Run one test project at a time.
-- **1. #382 done.** #439 merged as `7ddeba2`; #382 is closed. Release PR #440, 2.1.3, carries the fix and waits for the maintainer's yes.
-- **2. ZeroAlloc.Telemetry 2.0.1, on `deps/zeroalloc-telemetry-2`.** The check came out negative: since 1.12.7 a caller's cancellation also drops `error.type` from the span and the duration metric, and adds the tag `cancelled = true`. The maintainer adopted it anyway on 2026-12-12, as a `deps:` change that is not breaking. Any other exception is still `Error` with `error.type`; a timeout is a failed result, not an exception. `docs/observability.md` and the docs, telemetry and AOT smoke checks say so. #370 and #434 failed only on the checks that asserted the old status. Next: merge the PR when green and approved, close #434 and #370 as replaced, and confirm the commit joins release PR #440. #389 stays a separate piece of work.
+- **2.1.3 released.** Release PR #440 merged as `a0c7113` with the maintainer's yes; v2.1.3 is tagged, and the dispatched CI run 48979871780 passed, with publish-nuget pushing all eleven packages. **Check first:** that nuget.org lists 2.1.3 for all eleven; the index still showed 2.1.2 right after the push.
+- **#382 fixed:** #439 merged as `7ddeba2`. `ShadowRunner.EvaluateAsync` records any exception as `Timeout` once the shadow's own timeout fired and the recorder is not stopping. `CandidateFaultingOnTheTimeoutBeforeTheWait_IsRecordedAsTimeout` pins it.
+- **ZeroAlloc.Telemetry 2.0.1:** #441 merged as `110008e`; #434 and #370 are closed as replaced. Since 1.12.7 a caller's cancellation leaves the span `Unset` with `cancelled = true`, and neither the span nor the duration metric carries `error.type`. The maintainer adopted it on 2026-12-12 as a `deps:` change, not breaking. Any other exception is still `Error` with `error.type`; a timeout is a failed result of kind `Timeout`, not an exception. `docs/observability.md` says so. #389, the product-line telemetry conventions, stays open as separate work; the un-namespaced `cancelled` tag belongs there.
 
 ## Resume here (2026-12-12)
 - **Deadline:** a release that includes the Microsoft v11 dependencies must be on NuGet before Tuesday 2026-12-15. Microsoft's .NET Blog post that day lists Minos as the community implementation for SystemOne-type models.
