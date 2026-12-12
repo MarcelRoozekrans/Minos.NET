@@ -2,6 +2,13 @@
 
 **Date:** 2026-12-12
 
+## Resume here (2026-12-12, evening)
+- **Merge rule from the maintainer:** merge a PR once CI is green and CodeRabbit approves its head; release PRs need the maintainer's yes. Run one test project at a time; the test-guard hook decides, and a `pgrep -f "dotnet test"` also matches other Claude sessions' command lines.
+- **1. #447 open,** `docs/capabilities-null-348`: the #348 docs fix plus this STATE update. Merge it under the rule above; it closes #348.
+- **2. #322, flaky `MockHostTests.A_second_host_on_a_taken_port_fails_and_leaves_the_port_usable`.** The issue blames a parallel host taking the freed port, but that would make `MockHost.StartAsync` throw "address in use", not the reported "Connection reset by peer". Hypothesis to verify first: the class's shared `_http` keeps a pooled keep-alive connection to the first host, and after `DisposeAsync` and the restart on the same port, `CountAsync` can reuse that dead connection before the client has seen the close. Confirm it, with a deterministic test if one can be built, for example by counting connections through a `SocketsHttpHandler.ConnectCallback`. Then fix the root cause; a fresh client per host is one candidate. Commit as `test(benchmarks):`.
+- **3. #390, package validation against each package's last release,** product-line ADR-252. Every package moves its `PackageValidationBaselineVersion` to its last release, 2.1.3; see the AGENTS.md note on baselines and `Directory.Build.targets`.
+- **Waits for Tuesday 2026-12-15:** the beta label on Extensions.AI.Decisions, if Microsoft drops `MEAI001`. #389 needs the maintainer's decision on the `cancelled` tag first; it is written up on the issue.
+
 ## Resume here (2026-12-12, afternoon)
 - **2.1.3 released.** Release PR #440 merged as `a0c7113` with the maintainer's yes; v2.1.3 is tagged, and the dispatched CI run 48979871780 passed, with publish-nuget pushing all eleven packages. nuget.org lists 2.1.3 for all eleven packages.
 - **#382 fixed:** #439 merged as `7ddeba2`. `ShadowRunner.EvaluateAsync` records any exception as `Timeout` once the shadow's own timeout fired and the recorder is not stopping. `CandidateFaultingOnTheTimeoutBeforeTheWait_IsRecordedAsTimeout` pins it.
