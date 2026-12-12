@@ -121,7 +121,7 @@ internal static class TelemetryChecks
     }
 
     [Covers("Minos.SystemOne.SystemOneDecisionClient.EvaluateAsync(Minos.SystemOne.SystemOneRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask<ZeroAlloc.Results.Result<Minos.SystemOne.SystemOneResponse!, Minos.DecisionError!>>")]
-    public static async Task CancelledEvaluationSetsErrorTypeWithoutItsMessage()
+    public static async Task CancelledEvaluationLeavesTheSpanUnset()
     {
         var spans = new List<Activity>();
         using var listener = new ActivityListener
@@ -148,11 +148,10 @@ internal static class TelemetryChecks
         Program.Check(
             raised is not null
                 && spans.Count == 1
-                && spans[0].Status == ActivityStatusCode.Error
-                && string.IsNullOrEmpty(spans[0].StatusDescription)
-                && spans[0].GetTagItem("error.type") is string errorType
-                && string.Equals(errorType, raised.GetType().FullName, StringComparison.Ordinal),
-            "a cancelled evaluation is an Error span with the exception's full type name as error.type and no description under Native AOT");
+                && spans[0].Status == ActivityStatusCode.Unset
+                && spans[0].GetTagItem("cancelled") is true
+                && spans[0].GetTagItem("error.type") is null,
+            "an evaluation the caller cancels leaves its span Unset, tagged cancelled and with no error.type, under Native AOT");
     }
 
     /// <summary>Answers with one canned 200 response after a fixed delay, so a call's duration has a known minimum.</summary>
