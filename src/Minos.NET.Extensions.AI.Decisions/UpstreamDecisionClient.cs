@@ -111,7 +111,7 @@ public sealed class UpstreamDecisionClient : MinosClient
     /// <inheritdoc />
     /// <remarks>
     /// Answers for itself first: this client for a type it is, its <see cref="MinosMetadata"/>, and a new
-    /// <see cref="DecisionCapabilities"/> with every property set: the supported kinds, no question or option limit,
+    /// <see cref="DecisionCapabilities"/>: the supported kinds, no question or option limit, so both limits are null,
     /// images, which travel as request contents, and no model listing. Then it asks the upstream client, which returns the upstream metadata and itself. A
     /// non-null key goes to the upstream client only.
     /// </remarks>

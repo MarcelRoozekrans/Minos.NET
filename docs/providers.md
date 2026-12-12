@@ -458,14 +458,15 @@ sends what you built, and the provider's own answer comes back.
 
 ### Reading the resolved capabilities
 
-`GetService<DecisionCapabilities>()` returns what a client resolved, with every property set: the preset's or OpenAI's
-defaults and your overrides together. Both clients answer it, and a client that reports none, such as a fake, returns
+`GetService<DecisionCapabilities>()` returns what a client resolved: the preset's or OpenAI's defaults and your
+overrides together. Every property is set, except that `MaxQuestions` and `MaxChoiceOptions` are `null` when there is
+no limit. Both clients answer it, and a client that reports none, such as a fake, returns
 `null`. It is a new instance each time, so changing it changes nothing.
 
 <!-- snippet: ClientAndErrors_ResolvedCapabilities -->
 ```cs
-// The capabilities a client resolved: the preset's or OpenAI's defaults with your overrides applied, every property
-// set.
+// The capabilities a client resolved: the preset's or OpenAI's defaults with your overrides applied. A null
+// MaxQuestions or MaxChoiceOptions means the provider has no limit.
 // GetService returns a new instance each time, so changing it changes nothing in the client.
 public static string Describe(IDecisionClient client)
 {
