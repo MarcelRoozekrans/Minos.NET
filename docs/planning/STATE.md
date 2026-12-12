@@ -1,6 +1,16 @@
-# Session State — 2026-11-07 (Milestone 11: Phase 11.3 deferred on #352; milestone audit is next)
+# Session State — 2026-12-11 (Milestone 11: Phase 11.3 released in 2.1.0; milestone audit is next)
 
-**Date:** 2026-11-07
+**Date:** 2026-12-11
+
+## Resume here (2026-12-11)
+- **Phase 11.3 is released.** #426 merged as `7446289`; release PR #427 merged as `deb635c`; v2.1.0 is tagged, and publish-nuget pushed all eleven packages at 2.1.0, `Minos.NET.Extensions.AI.Decisions` among them. #352 and #415 are closed; the reporter was thanked on #415.
+  - **Check first:** that nuget.org lists 2.1.0 for all eleven packages; the search index lagged right after the push.
+  - **What shipped:** 11.1.0 was built from dotnet/extensions `ec513f28`, which changes no Abstractions source after the old pin `8cd9df35`. The adapters reference the package; the Decisions configuration, `tools/upstream` and `upstream-decisions.yml` are gone. The package is a beta by text, not by version suffix, and sets `MinosNoValidationBaseline`: replace it with `PackageValidationBaselineVersion` 2.1.0 in its csproj. The AOT smoke covers every entry point and the surface app roots it.
+  - **CS0419 decision, by the maintainer:** two packages, the clash documented. Six type names are shared with Microsoft.Extensions.AI since 11.1.0; the crefs name `Minos.IDecisionClient`, and `docs/chat-clients.md` shows the alias for a file that imports both namespaces. `Minos.NET.Extensions.AI` depends on Abstractions 11.1.0 and OpenAI 2.15.0. Released as a minor version.
+  - **Next:** set the package's validation baseline to 2.1.0, close or rebase Renovate #358, which #387 and #426 may have superseded, then the Milestone 11 audit. Phase 11.3's ROADMAP and MILESTONE entries still say `pending` with an `Unblocked:` line: mark the phase complete there.
+- **Also open:** Renovate #370 fails with NU1605 because ZeroAlloc.Resilience 3.6.0 needs a newer `Microsoft.Extensions.DependencyInjection` than the deliberate 10.0.0 floor; read the floor comment in `Directory.Packages.props` before changing it. The same advisory GHSA-jhxf-6qff-p2jg also lists the .NET runtime packs 10.0.0 to 10.0.15 and 11.0.0, `System.Text.Json` and `System.Formats.Cbor`: check that CI and the AOT publish run on a patched runtime.
+- **Done 2026-12-11:** #424 merged as `13df2276`. GHSA-jhxf-6qff-p2jg made restore fail with NU1903 on `Microsoft.Bcl.Cryptography` 10.0.2, which WireMock.Net 2.36.0 reaches through IdentityModel 8.23.0, so `build` was red on `main` and every PR. Both WireMock test projects now reference 10.0.16 directly.
+- **Since 2026-11-07, not otherwise recorded here:** libraries and their tests target `net10.0;net11.0` and applications target `net11.0` (see AGENTS.md); SDK 11.0.100 is pinned.
 
 ## Current Position
 - **Roadmap:** re-planned on 2026-10-09 (`docs/superpowers/specs/2026-10-09-roadmap-design.md`).
