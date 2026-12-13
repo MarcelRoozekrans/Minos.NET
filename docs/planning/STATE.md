@@ -1,12 +1,12 @@
-# Session State — 2026-12-12 (2.1.1 release; Microsoft v11 dependencies for 2.2.0 before Dec 15)
+# Session State — 2026-12-13 (package validation against the last release; Microsoft v11 dependencies before Dec 15)
 
-**Date:** 2026-12-12
+**Date:** 2026-12-13
 
-## Resume here (2026-12-12, evening)
-- **Merge rule from the maintainer:** merge a PR once CI is green and CodeRabbit approves its head; release PRs need the maintainer's yes. Run one test project at a time; the test-guard hook decides, and a `pgrep -f "dotnet test"` also matches other Claude sessions' command lines.
-- **1. #447 open,** `docs/capabilities-null-348`: the #348 docs fix plus this STATE update. Merge it under the rule above; it closes #348.
-- **2. #322, flaky `MockHostTests.A_second_host_on_a_taken_port_fails_and_leaves_the_port_usable`.** The issue blames a parallel host taking the freed port, but that would make `MockHost.StartAsync` throw "address in use", not the reported "Connection reset by peer". Hypothesis to verify first: the class's shared `_http` keeps a pooled keep-alive connection to the first host, and after `DisposeAsync` and the restart on the same port, `CountAsync` can reuse that dead connection before the client has seen the close. Confirm it, with a deterministic test if one can be built, for example by counting connections through a `SocketsHttpHandler.ConnectCallback`. Then fix the root cause; a fresh client per host is one candidate. Commit as `test(benchmarks):`.
-- **3. #390, package validation against each package's last release,** product-line ADR-252. Every package moves its `PackageValidationBaselineVersion` to its last release, 2.1.3; see the AGENTS.md note on baselines and `Directory.Build.targets`.
+## Resume here (2026-12-13)
+- **Merge rule from the maintainer:** merge a PR once CI is green and CodeRabbit approves its head; release PRs need the maintainer's yes. Run one test project at a time; the test-guard hook decides, and a `pgrep -f "dotnet test"` also matches other Claude sessions' command lines. CodeRabbit's free OSS allowance runs out after about one review an hour on this repository, and auto incremental reviews are off, so every push needs an `@coderabbitai review` once the limit has passed.
+- **#447 merged** as `ec2c016`; #348 is closed.
+- **#322 closed as not reproducible.** The pooled keep-alive hypothesis is refuted: in 800 runs of the test's sequence, 600 of them in 6 concurrent loops, Kestrel had closed the client connection before `StopAsync` returned, the pool never reused it, and nothing failed. The evidence is on the issue; reopen it if the test fails again with a stack trace.
+- **#390, open as #448,** `build/validation-baseline-390`. CI looks up each package's last release on nuget.org with `tools/release/package_baselines.py`: the highest stable version at or below the packing version, which is the manifest version on an ordinary PR and the one before it on a release PR. The pack gets the result as `MinosPackageBaselines`. Suppressions are per baseline major, the default `CompatibilitySuppressions.xml` is refused wherever package validation runs, `ApiCompatEnableRuleCannotChangeParameterName` is on, and the `api-compat-title` workflow requires a breaking PR title for a suppression change. The fixed 1.0.1 baseline and the per-csproj baselines are gone. Merge it under the rule above; it closes #390.
 - **Waits for Tuesday 2026-12-15:** the beta label on Extensions.AI.Decisions, if Microsoft drops `MEAI001`. #389 needs the maintainer's decision on the `cancelled` tag first; it is written up on the issue.
 
 ## Resume here (2026-12-12, afternoon)

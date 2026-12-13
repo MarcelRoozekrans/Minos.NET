@@ -247,8 +247,23 @@ jobs:
           fi
           echo "PACKAGE_VERSION=$version" >> "$GITHUB_ENV"
 
+      # Looks up the version each package is API-compared with: the highest stable version on nuget.org at or below
+      # the version being packed. The file must exist before the pack, or the pack fails on the missing import.
+      # Tool packages are left out, the SDK turns package validation off for them. WorkflowWiringTests pins this
+      # step and its place before the pack.
+      - name: Look up the API baselines
+        shell: bash
+        run: |
+          mkdir -p artifacts
+          for project in src/*/*.csproj; do
+            dotnet msbuild "$project" -getProperty:IsPackable -getProperty:PackAsTool -getProperty:PackageId
+          done | jq -r '.Properties | select((.IsPackable | ascii_downcase) == "true" and ((.PackAsTool // "" | ascii_downcase) != "true")) | .PackageId' |
+            python3 tools/release/package_baselines.py "$PACKAGE_VERSION" "$PWD/artifacts/package-baselines.props" src
+
       - name: Pack the release build
-        run: dotnet pack Minos.NET.slnx -c Release -p:MinosRelease=true -o artifacts/packages
+        run: >-
+          dotnet pack Minos.NET.slnx -c Release -p:MinosRelease=true -o artifacts/packages
+          -p:MinosPackageBaselines="$PWD/artifacts/package-baselines.props"
 
       - name: Test the inspection script
         run: python3 -m unittest discover -s tools/release -p "test_*.py"
@@ -374,8 +389,23 @@ jobs:
           fi
           echo "PACKAGE_VERSION=$version" >> "$GITHUB_ENV"
 
+      # Looks up the version each package is API-compared with: the highest stable version on nuget.org at or below
+      # the version being packed. The file must exist before the pack, or the pack fails on the missing import.
+      # Tool packages are left out, the SDK turns package validation off for them. WorkflowWiringTests pins this
+      # step and its place before the pack.
+      - name: Look up the API baselines
+        shell: bash
+        run: |
+          mkdir -p artifacts
+          for project in src/*/*.csproj; do
+            dotnet msbuild "$project" -getProperty:IsPackable -getProperty:PackAsTool -getProperty:PackageId
+          done | jq -r '.Properties | select((.IsPackable | ascii_downcase) == "true" and ((.PackAsTool // "" | ascii_downcase) != "true")) | .PackageId' |
+            python3 tools/release/package_baselines.py "$PACKAGE_VERSION" "$PWD/artifacts/package-baselines.props" src
+
       - name: Pack the release build
-        run: dotnet pack Minos.NET.slnx -c Release -p:MinosRelease=true -o artifacts/packages
+        run: >-
+          dotnet pack Minos.NET.slnx -c Release -p:MinosRelease=true -o artifacts/packages
+          -p:MinosPackageBaselines="$PWD/artifacts/package-baselines.props"
 
       - name: Inspect the packages
         run: python3 tools/release/inspect_packages.py artifacts/packages "$PACKAGE_VERSION"
