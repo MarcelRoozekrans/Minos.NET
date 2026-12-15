@@ -51,6 +51,10 @@ Other CI jobs:
   then run `./aot-out/Minos.NET.AotSmoke`. It enforces the allocation budgets of the client's hot paths.
 - `aot-surface`: `dotnet publish samples/Minos.NET.AotSurface/Minos.NET.AotSurface.csproj -r linux-x64 -c Release -o ./aot-surface-out`.
   The publish is the check.
+- `aot-tool`: `dotnet publish src/Minos.NET.Tool/Minos.NET.Tool.csproj -f net11.0 -r linux-x64 -c Release -o ./aot-tool-out`,
+  then `./aot-tool-out/Minos.NET.Tool report` on `docs/reports/local/banking77` and a byte compare with its report. The
+  native binary targets `net11.0`; the tool package stays framework-dependent on `net10.0` and `net11.0` (product-line
+  ADR-251).
 - `pack-validate`: `dotnet pack Minos.NET.slnx -c Release -p:MinosRelease=true -o artifacts/packages -p:MinosPackageBaselines="$PWD/artifacts/package-baselines.props"`, after the baseline lookup, then
   `python3 -m unittest discover -s tools/release -p "test_*.py"` and
   `python3 tools/release/inspect_packages.py artifacts/packages "$PACKAGE_VERSION"`, with `PACKAGE_VERSION` the `"."`

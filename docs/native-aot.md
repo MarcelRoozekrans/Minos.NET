@@ -31,6 +31,10 @@ allocates, because a program that avoids the just-in-time compiler usually cares
   `UseRecording` in `Minos.NET.Recording` run under Native AOT. The cache stage stores answers in the distributed cache
   as compact JSON, written and read with `Utf8JsonWriter` and `Utf8JsonReader`, so it uses no reflection. The decision
   recorder writes its JSONL file the same way and reads it through a source-generated `JsonSerializerContext`.
+- **The `minos` tool.** `Minos.NET.Tool` sets `PublishAot` and publishes as a Native AOT binary for `net11.0` with no
+  trim or AOT warnings. The `aot-tool` CI job publishes it and rebuilds a checked-in calibration report with the binary.
+  The NuGet package is still a framework-dependent `dotnet tool` for `net10.0` and `net11.0`, which `dotnet tool install`
+  needs.
 
 ## The one use of reflection
 

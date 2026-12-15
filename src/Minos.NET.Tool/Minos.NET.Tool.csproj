@@ -1,6 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <!-- Native AOT binary for net11.0, published and run by the aot-tool CI job (product-line ADR-222). dotnet pack still
+         makes a framework-dependent tool for both target frameworks; PublishAot only applies to dotnet publish. -->
+    <PublishAot>true</PublishAot>
     <RootNamespace>Minos.Tool</RootNamespace>
     <PackageId>Minos.NET.Tool</PackageId>
     <Title>Minos.NET.Tool</Title>
