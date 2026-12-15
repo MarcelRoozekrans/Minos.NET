@@ -79,7 +79,7 @@ public sealed class WorkflowWiringTests
         var job = Job(Ci, "publish-nuget");
 
         Assert.Contains("if: github.event_name == 'workflow_dispatch' && inputs.publish_to_nuget && startsWith(github.ref, 'refs/tags/v')", job, StringComparison.Ordinal);
-        Assert.Contains("needs: [build, aot-smoke, aot-surface, pack-validate]", job, StringComparison.Ordinal);
+        Assert.Contains("needs: [build, aot-smoke, aot-surface, aot-tool, pack-validate]", job, StringComparison.Ordinal);
         Assert.Contains("id-token: write", job, StringComparison.Ordinal);
         Assert.Contains("contents: write", job, StringComparison.Ordinal);
     }

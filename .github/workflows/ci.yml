@@ -216,6 +216,41 @@ jobs:
       - name: Publish AOT with the nine library assemblies rooted
         run: dotnet publish samples/Minos.NET.AotSurface/Minos.NET.AotSurface.csproj -r linux-x64 -c Release -o ./aot-surface-out
 
+  aot-tool:
+    runs-on: ubuntu-latest
+    # Publishes the minos tool, src/Minos.NET.Tool, as a Native AOT binary for net11.0 with every IL2xxx/IL3xxx warning
+    # an error, then runs its report command on the checked-in local banking77 run and compares the output with the
+    # checked-in report byte for byte (#450). The NuGet package stays a framework-dependent dotnet tool on net10.0 and
+    # net11.0; this job keeps the tool publishable as Native AOT (product-line ADR-222).
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+          dotnet-version: |
+            10.0.x
+            11.0.x
+
+      - name: Install AOT native toolchain
+        run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
+
+      - name: Publish the tool as Native AOT
+        run: dotnet publish src/Minos.NET.Tool/Minos.NET.Tool.csproj -f net11.0 -r linux-x64 -c Release -o ./aot-tool-out
+
+      - name: Rebuild a checked-in report with the native binary
+        run: |
+          ./aot-tool-out/Minos.NET.Tool report \
+            --results docs/reports/local/banking77/results.jsonl \
+            --dataset datasets/banking77/banking77-minos-v1.jsonl \
+            --prices docs/reports/prices.json \
+            --out ./aot-tool-report
+          cmp ./aot-tool-report/report.json docs/reports/local/banking77/report.json
+          cmp ./aot-tool-report/report.md docs/reports/local/banking77/report.md
+
   # Packs the eleven release packages exactly as publish-nuget does, inspects them, and rehearses the push against a local
   # folder feed, on every push and pull request, so the release path is exercised long before release day. There is no
   # .snupkg: the inspection runs scripts/check-embedded-pdb/check-embedded-pdb.cs, which checks that every Minos DLL
@@ -351,7 +386,7 @@ jobs:
   # and User-Agent still say -local. RELEASING.md has the procedure; WorkflowWiringTests pins the commands.
   publish-nuget:
     if: github.event_name == 'workflow_dispatch' && inputs.publish_to_nuget && startsWith(github.ref, 'refs/tags/v')
-    needs: [build, aot-smoke, aot-surface, pack-validate]
+    needs: [build, aot-smoke, aot-surface, aot-tool, pack-validate]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
