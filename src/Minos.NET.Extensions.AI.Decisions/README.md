@@ -26,5 +26,5 @@ back into the same errors.
 Both namespaces name some types the same, such as `IDecisionClient` and `DecisionRequest`. A file that imports both
 `Minos` and `Microsoft.Extensions.AI` writes them with their namespace or with an alias.
 
-The package is Native AOT-compatible. The docs at https://marcelroozekrans.github.io/Minos.NET/extensions-ai-decisions/
+The package is Native AOT-compatible. The docs at https://marcelroozekrans.github.io/Minos.NET/extensions-ai-decisions
 describe the adapters, and the mapping page gives every conversion.
