@@ -32,7 +32,7 @@
     <PackageVersion Include="ZeroAlloc.Telemetry" Version="2.0.1" />
     <!-- The docs tests only: compiles the observability page's OpenTelemetry wiring. The library takes no OpenTelemetry
       dependency. -->
-    <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
+    <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
     <!-- Runtime question set validation: its generators validate Minos.NET's own specs; NuGet still flows them to consumers, where they stay inert, NuGet/Home#6720 -->
     <PackageVersion Include="ZeroAlloc.Validation" Version="3.0.2" />
     <!-- The minos tool's command line. Only Minos.NET.Tool references it. -->
