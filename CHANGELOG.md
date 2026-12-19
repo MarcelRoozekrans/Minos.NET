@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.6](https://github.com/MarcelRoozekrans/Minos.NET/compare/v2.1.5...v2.1.6) (2026-12-19)
+
+
+### Dependencies
+
+* update zeroalloc shipped dependencies to 4.0.3 ([#463](https://github.com/MarcelRoozekrans/Minos.NET/issues/463)) ([9e2b773](https://github.com/MarcelRoozekrans/Minos.NET/commit/9e2b773d4be4435ef8dd838a235105ed9c7d6aee))
+
 ## [2.1.5](https://github.com/MarcelRoozekrans/Minos.NET/compare/v2.1.4...v2.1.5) (2026-12-15)
 
 
