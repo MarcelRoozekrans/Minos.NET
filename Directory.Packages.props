@@ -25,8 +25,8 @@
     <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="5.13.0" />
     <!-- HTTP client -->
     <PackageVersion Include="ZeroAlloc.Resilience" Version="4.1.0" />
-    <PackageVersion Include="ZeroAlloc.Rest" Version="4.0.2" />
-    <PackageVersion Include="ZeroAlloc.Rest.SystemTextJson" Version="4.0.2" />
+    <PackageVersion Include="ZeroAlloc.Rest" Version="4.0.3" />
+    <PackageVersion Include="ZeroAlloc.Rest.SystemTextJson" Version="4.0.3" />
     <PackageVersion Include="ZeroAlloc.Results" Version="2.0.0" />
     <!-- Telemetry: the attributes at run time, and the proxy generator bundled at analyzers/dotnet/cs. docs/observability.md describes what 2.0.1 records for an exception and for a caller's cancellation, #184. -->
     <PackageVersion Include="ZeroAlloc.Telemetry" Version="2.0.1" />
