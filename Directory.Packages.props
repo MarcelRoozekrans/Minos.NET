@@ -11,7 +11,7 @@
     <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
     <PackageVersion Include="coverlet.collector" Version="10.1.1" />
     <PackageVersion Include="ZeroAlloc.TestHelpers" Version="1.10.0" />
-    <PackageVersion Include="WireMock.Net" Version="2.37.0" />
+    <PackageVersion Include="WireMock.Net" Version="2.38.0" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Analyzer.Testing" Version="1.1.4" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.CodeFix.Testing" Version="1.1.4" />
     <!-- Analyzers -->
