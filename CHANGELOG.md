@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.7](https://github.com/MarcelRoozekrans/Minos.NET/compare/v2.1.6...v2.1.7) (2026-12-24)
+
+
+### Dependencies
+
+* update dependency zeroalloc.validation to 3.2.0 ([#471](https://github.com/MarcelRoozekrans/Minos.NET/issues/471)) ([6379995](https://github.com/MarcelRoozekrans/Minos.NET/commit/637999585969d770771998fe44788de85dc1a3ef))
+
 ## [2.1.6](https://github.com/MarcelRoozekrans/Minos.NET/compare/v2.1.5...v2.1.6) (2026-12-19)
 
 
